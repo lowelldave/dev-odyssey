@@ -1,3 +1,5 @@
+import type { BattleRules } from './lib/battle';
+
 export type Region = 'core' | 'polyglot' | 'stacks' | 'ai';
 export type Tier = 'Beginner' | 'Intermediate' | 'Advanced' | 'Expert';
 
@@ -14,13 +16,16 @@ export interface QuizQuestion {
   explain?: string;
   /** Written hint, bought with MP during a battle. */
   hint?: string;
+  /** Set on a question reused from another quest (key 'island/quest'): weak-spot stats stay with the original. */
+  home?: string;
 }
 
 export interface QuizCheckpoint {
   type: 'quiz';
   /** The question pool; each battle draws a subset (see `drawQuestions`). */
   questions: QuizQuestion[];
-  passPercent: number;
+  /** every number of the battle: draw size, monster HP, damage, pass mark */
+  rules: BattleRules;
 }
 
 /** A single automated check run against a GitHub repository. */
@@ -75,6 +80,8 @@ export interface Quest {
   checkpoint: Checkpoint;
   boss?: boolean;
   tutorial?: Tutorial;
+  /** Optional guide shown beside a quiz boss, whose own tutorial would otherwise be a project walkthrough. */
+  sideGuide?: Tutorial;
 }
 
 export interface Island {

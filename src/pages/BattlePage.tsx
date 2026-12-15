@@ -51,12 +51,12 @@ export default function BattlePage() {
       <header className="quest-head window paper">
         <Paper tape="both" />
         <p className="eyebrow">
-          {island.emoji} {island.name} · {training ? 'training' : 'battle'}
+          {quest.boss ? '🐉 Boss ' : `${island.emoji} ${island.name} · `}{training ? 'training' : 'battle'}{quest.boss && ` · ${island.emoji} ${island.name}`}
         </p>
         <h1>{quest.title}</h1>
       </header>
-      <section id="battle" className="card paper checkpoint">
-        <Paper tape="left" seal="red" />
+      <section id="battle" className={`card paper checkpoint ${quest.boss ? 'boss-window' : ''}`}>
+        <Paper tape="left" seal={quest.boss ? 'gold' : 'red'} />
         <BattleQuiz key={location.key} island={island} quest={quest} checkpoint={quest.checkpoint} next={next} lessonPath={lesson} mode={training ? 'training' : 'battle'} />
       </section>
     </div>

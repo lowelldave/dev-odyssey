@@ -47,13 +47,13 @@ export interface WeakArea {
 }
 
 const qidCache = new Map<string, Map<string, string>>();
-/** qid -> question text for one quest's pool (memoised: hashing 20 questions is cheap, but this runs on render). */
+/** qid -> question text for one quest's own questions (memoised: this runs on render). Reused questions are listed under their home quest. */
 function poolIds(islandId: string, quest: Quest): Map<string, string> {
   const k = `${islandId}/${quest.id}`;
   let m = qidCache.get(k);
   if (!m) {
     m = new Map();
-    if (quest.checkpoint.type === 'quiz') for (const q of quest.checkpoint.questions) m.set(questionId(q.question), q.question);
+    if (quest.checkpoint.type === 'quiz') for (const q of quest.checkpoint.questions) if (!q.home) m.set(questionId(q.question), q.question);
     qidCache.set(k, m);
   }
   return m;
@@ -86,11 +86,21 @@ export function weakSpots(weak: Record<string, WeakStat>): WeakArea[] {
   return out.sort((a, b) => b.count - a.count);
 }
 
-/** Number of weak questions in one quest's pool. */
+const poolKeys = new Map<string, string[]>();
+/** Weak-stat keys of every question in a quest's pool, reused ones under their home quest (memoised: the prep panel re-renders every second). */
+function weakKeysOf(questKey: string, quest: Quest): string[] {
+  let keys = poolKeys.get(questKey);
+  if (!keys) {
+    keys = quest.checkpoint.type === 'quiz' ? quest.checkpoint.questions.map((q) => weakKey(q.home ?? questKey, questionId(q.question))) : [];
+    poolKeys.set(questKey, keys);
+  }
+  return keys;
+}
+
+/** Number of weak questions in one quest's pool, reused questions included. */
 export function weakCountFor(weak: Record<string, WeakStat>, questKey: string, quest: Quest): number {
-  const [islandId] = questKey.split('/');
   let n = 0;
-  for (const qid of poolIds(islandId, quest).keys()) if ((weak[weakKey(questKey, qid)]?.w ?? 0) > 0) n++;
+  for (const k of weakKeysOf(questKey, quest)) if ((weak[k]?.w ?? 0) > 0) n++;
   return n;
 }
 

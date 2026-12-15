@@ -15,6 +15,7 @@ export default function QuestPage() {
   const island = ISLAND_MAP[islandId];
   const index = island?.quests.findIndex((q) => q.id === questId) ?? -1;
   const completed = useStore((s) => s.completed);
+  const submissions = useStore((s) => s.submissions);
   const notes = useStore((s) => s.notes);
   const setNote = useStore((s) => s.setNote);
   const timer = useStore((s) => s.timer);
@@ -50,6 +51,11 @@ export default function QuestPage() {
   const otherQuest = timer && !timerHere ? describeQuest(timer.key) : null;
 
   const tutorial = quest.tutorial;
+  // a boss fought as a quiz battle: the project it used to ask for is an optional, ungraded side project
+  const quizBoss = !!quest.boss && quest.checkpoint.type === 'quiz';
+  // the repo the player submitted before this boss became a battle: their latest check, else the one stored with the clear
+  const lastSubmission = [...submissions].reverse().find((s) => s.key === key);
+  const submittedRepo = lastSubmission ?? (done?.repo ? { repo: done.repo, score: done.score ?? 100, passed: true } : null);
 
   return (
     <div className="quest-page" style={{ ['--c' as string]: island.color }}>
@@ -93,24 +99,56 @@ export default function QuestPage() {
                   ))}
                 </ul>
               </section>
-              <section className="card paper">
-                <Paper tape="right" />
-                <h2>🗡️ Training</h2>
-                <p>{quest.practice}</p>
-              </section>
+              {!quizBoss && (
+                <section className="card paper">
+                  <Paper tape="right" />
+                  <h2>🗡️ Training</h2>
+                  <p>{quest.practice}</p>
+                </section>
+              )}
             </>
           )}
 
           <section id="checkpoint" className={`card paper checkpoint ${quest.boss ? 'boss-window' : ''}`}>
             <Paper tape="left" seal={quest.boss ? 'gold' : 'red'} />
             <p className="eyebrow">{tutorial ? 'Final step' : 'Checkpoint'}</p>
-            <h2>{quest.checkpoint.type === 'quiz' ? '⚔️ Trial: prove what you learned' : '🐉 Boss battle: project review'}</h2>
+            <h2>
+              {quest.checkpoint.type !== 'quiz'
+                ? '🐉 Boss battle: project review'
+                : quizBoss
+                  ? `🐉 Boss battle: ${quest.checkpoint.rules.draw} questions`
+                  : '⚔️ Trial: prove what you learned'}
+            </h2>
             {quest.checkpoint.type === 'quiz' ? (
               <QuizRunner key={key} island={island} quest={quest} checkpoint={quest.checkpoint} next={next} />
             ) : (
               <ProjectChecker key={key} island={island} quest={quest} checkpoint={quest.checkpoint} next={next} />
             )}
           </section>
+
+          {quizBoss && (
+            <section className="card paper side-project">
+              <Paper tape="right" />
+              <h2>🛠️ Optional side project</h2>
+              <p>{quest.practice}</p>
+              <p className="muted small">Optional. Nothing here is graded.</p>
+              {submittedRepo && (
+                <p className="small">
+                  Your submitted repo:{' '}
+                  <a href={`https://github.com/${submittedRepo.repo}`} target="_blank" rel="noreferrer noopener">
+                    {submittedRepo.repo}
+                  </a>{' '}
+                  · <span className={submittedRepo.passed ? 'ok-text' : 'bad-text'}>{submittedRepo.passed ? 'Approved' : 'Needs work'}</span> · {submittedRepo.score}%
+                </p>
+              )}
+              {quest.sideGuide && (
+                <details className="side-guide">
+                  <summary>Step-by-step guide</summary>
+                  <TutorialView tutorial={quest.sideGuide} />
+                </details>
+              )}
+            </section>
+          )}
 
           <section className="card paper">
             <Paper tape="right" />

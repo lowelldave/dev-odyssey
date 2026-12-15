@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { downloadSave, isBackupDue } from '../../lib/save';
+import { downloadSave, guarded, isBackupDue } from '../../lib/save';
 import { sfx } from '../../lib/sound';
 import { useStore } from '../../store';
 import { SaveCrystal } from '../art';
@@ -16,9 +16,11 @@ export default function SaveDialog() {
 
   const load = async (f: File) => {
     try {
-      importData(await f.text());
-      setMsg('Save scroll loaded.');
-      sfx('save');
+      const text = await f.text();
+      if (guarded((force) => importData(text, { force }), 'Import')) {
+        setMsg('Save scroll loaded.');
+        sfx('save');
+      }
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Could not load that file.');
     }

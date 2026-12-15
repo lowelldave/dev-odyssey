@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useReducedMotion } from '../../lib/motion';
-import { sfx } from '../../lib/sound';
+import { useTypewriter } from '../../lib/useTypewriter';
 import { Portrait, type PortraitWho } from '../art';
 
 /**
  * A classic dialogue box: speaker name plate, portrait and a typewriter line. The full text is mirrored in a
- * polite live region, so screen readers get it at once. With reduced motion the line appears in full.
+ * polite live region, so screen readers get it at once. At the Instant text speed, or with reduced motion, the line appears in full.
  * Activating the text skips the typing first, then advances.
  */
 export default function DialogueBox({
@@ -27,27 +25,8 @@ export default function DialogueBox({
   /** "1 / 4" style progress */
   step?: string;
 }) {
-  const reduced = useReducedMotion();
-  const [shown, setShown] = useState(reduced ? text.length : 0);
-
-  useEffect(() => {
-    if (reduced) {
-      setShown(text.length);
-      return;
-    }
-    setShown(0);
-    let n = 0;
-    const id = window.setInterval(() => {
-      n += 1;
-      setShown(n);
-      if (n % 2 === 0) sfx('text');
-      if (n >= text.length) window.clearInterval(id);
-    }, 28);
-    return () => window.clearInterval(id);
-  }, [text, reduced]);
-
-  const done = shown >= text.length;
-  const advance = () => (done ? onNext() : setShown(text.length));
+  const { shown, done, skip } = useTypewriter(text);
+  const advance = () => (done ? onNext() : skip());
 
   return (
     <div className="jr-dlg dlg">

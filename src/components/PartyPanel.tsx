@@ -1,4 +1,4 @@
-import { formatDuration, partyStats } from '../lib/game';
+import { BOSS_BATTLE, REGULAR_BATTLE, formatDuration, partyStats } from '../lib/game';
 import { useNow } from '../lib/useNow';
 import { useStore } from '../store';
 import { Bar, HeartIcon, MpCrystalIcon, Portrait } from './art';
@@ -82,7 +82,7 @@ export default function PartyPanel({ variant = 'full', legend = true, purse = tr
       )}
       {legend && (
         <p className="party-legend muted small">
-          HP: −10 to −20 per wrong answer, +1/min outside battle, full when you purify an area. MP: hints. EXP: next level. Potions: +30 HP in battle. Tents: +50 HP, +30 MP outside battle. Ethers: +30 MP.
+          HP: −{REGULAR_BATTLE.damage.min} to −{REGULAR_BATTLE.damage.max} per wrong answer (bosses −{BOSS_BATTLE.damage.min} to −{BOSS_BATTLE.damage.max}), +1/min outside battle, full when you purify an area. MP: hints. EXP: next level. Potions: +30 HP in battle. Tents: +50 HP, +30 MP outside battle. Ethers: +30 MP.
         </p>
       )}
     </section>

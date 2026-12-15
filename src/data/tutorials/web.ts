@@ -422,7 +422,7 @@ img { max-width: 100%; height: auto; }
         title: 'Deploy and polish the README',
         body: `In your repo go to Settings → Pages → "Deploy from a branch" → \`main\` / root. After a minute your site is live at \`https://<you>.github.io/how-the-web-works/\`. Paste that URL into the repo's "Website" field.
 
-Finally, write a README with: what the project is, a screenshot (\`![Screenshot](img/screenshot.png)\`), what you learned, and how to run it locally. Then submit the repo below.`,
+Finally, write a README with: what the project is, a screenshot (\`![Screenshot](img/screenshot.png)\`), what you learned, and how to run it locally. Nothing is graded, so share it wherever you like.`,
       },
     ],
     mistakes: [

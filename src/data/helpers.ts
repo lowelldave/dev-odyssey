@@ -1,3 +1,4 @@
+import { BOSS_BATTLE, REGULAR_BATTLE } from '../lib/battle';
 import type { Checkpoint, ProjectCheckpoint, Quest, QuizCheckpoint, QuizQuestion, Resource, Rule } from '../types';
 
 /* ---------- content helpers (keep island files compact) ---------- */
@@ -10,7 +11,7 @@ export const q = (question: string, options: string[], answer: number, explain?:
   hint,
 });
 
-export const quiz = (...questions: QuizQuestion[]): QuizCheckpoint => ({ type: 'quiz', questions, passPercent: 75 });
+export const quiz = (...questions: QuizQuestion[]): QuizCheckpoint => ({ type: 'quiz', questions, rules: REGULAR_BATTLE });
 
 export const r = (label: string, url: string): Resource => ({ label, url });
 
@@ -39,6 +40,26 @@ export const boss = (
   resources,
   practice: 'Build it in a public GitHub repository, set the repo description and website (live demo) fields, then submit the repo URL below.',
   checkpoint,
+  boss: true,
+});
+
+/** A boss fought as a long quiz battle. The old project brief becomes an optional, ungraded side project. */
+export const bossQuiz = (
+  id: string,
+  title: string,
+  summary: string,
+  lessons: string[],
+  resources: Resource[],
+  sideProject: string,
+  questions: QuizQuestion[],
+): Quest => ({
+  id,
+  title,
+  summary,
+  lessons,
+  resources,
+  practice: sideProject,
+  checkpoint: { type: 'quiz', questions, rules: BOSS_BATTLE },
   boss: true,
 });
 

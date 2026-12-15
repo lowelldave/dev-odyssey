@@ -1,5 +1,6 @@
 import { exportSave, useStore } from '../store';
 import { countCompleted } from './game';
+import { SnapshotFailedError } from './snapshots';
 import type { Completed } from './game';
 
 const WEEK_MS = 7 * 86_400_000;
@@ -26,4 +27,20 @@ export function isBackupDue(completed: Completed, lastBackupAt: string | null, n
   if (!Number.isFinite(last)) return countCompleted(completed) >= 3;
   if (now - last <= WEEK_MS) return false;
   return Object.values(completed).some((c) => Date.parse(c.at) > last);
+}
+
+/**
+ * Run an overwrite (import, reset or restore) that snapshots first. If storage is too full to keep a snapshot,
+ * ask before going ahead without one. Returns whether the action ran; any other error is rethrown.
+ */
+export function guarded(run: (force: boolean) => void, verb: 'Import' | 'Reset' | 'Restore'): boolean {
+  try {
+    run(false);
+    return true;
+  } catch (e) {
+    if (!(e instanceof SnapshotFailedError)) throw e;
+    if (!confirm(`Browser storage is full, so no snapshot of your current save could be kept. ${verb} anyway? Export a Save Scroll first if you're unsure.`)) return false;
+    run(true);
+    return true;
+  }
 }

@@ -1,5 +1,5 @@
 import type { Island, QuizQuestion, Region } from '../types';
-import { QUIZ_POOL_TARGET, normaliseQuestion, questionId } from '../lib/quiz';
+import { normaliseQuestion, questionId } from '../lib/quiz';
 import { AI } from './ai';
 import { CORE } from './core';
 import { POLYGLOT } from './polyglot';
@@ -28,6 +28,8 @@ function withTutorials(islands: Island[]): Island[] {
     quests: island.quests.map((quest) => {
       const tutorial = TUTORIALS[`${island.id}/${quest.id}`];
       if (!tutorial) return quest;
+      // a quiz boss's tutorial is a project walkthrough: it becomes an optional side guide, and its quiz is not used
+      if (quest.boss && quest.checkpoint.type === 'quiz') return { ...quest, sideGuide: tutorial };
       const checkpoint =
         tutorial.quiz && quest.checkpoint.type === 'quiz'
           ? { ...quest.checkpoint, questions: mergePools(tutorial.quiz, quest.checkpoint.questions) }
@@ -37,7 +39,29 @@ function withTutorials(islands: Island[]): Island[] {
   }));
 }
 
-export const ISLANDS: Island[] = withTutorials([...CORE, ...POLYGLOT, ...STACKS, ...AI]);
+/** The area-question overlap of each quiz boss, found before the merge hides it (for the dev content check). */
+const bossOverlaps: string[] = [];
+
+/** A quiz boss draws half from its own questions and half from the area's: those join its pool, tagged with their home quest. */
+function withBossPools(islands: Island[]): Island[] {
+  return islands.map((island) => ({
+    ...island,
+    quests: island.quests.map((quest) => {
+      if (!quest.boss || quest.checkpoint.type !== 'quiz') return quest;
+      const own = quest.checkpoint.questions;
+      const reused = island.quests.flatMap((earlier) =>
+        earlier.boss || earlier.checkpoint.type !== 'quiz'
+          ? []
+          : earlier.checkpoint.questions.map((q): QuizQuestion => ({ ...q, home: `${island.id}/${earlier.id}` })),
+      );
+      const taken = new Set(reused.map((q) => normaliseQuestion(q.question)));
+      for (const q of own) if (taken.has(normaliseQuestion(q.question))) bossOverlaps.push(`${island.id}/${quest.id}: duplicates an area question: ${q.question}`);
+      return { ...quest, checkpoint: { ...quest.checkpoint, questions: mergePools(own, reused) } };
+    }),
+  }));
+}
+
+export const ISLANDS: Island[] = withBossPools(withTutorials([...CORE, ...POLYGLOT, ...STACKS, ...AI]));
 
 export const ISLAND_MAP: Record<string, Island> = Object.fromEntries(ISLANDS.map((i) => [i.id, i]));
 
@@ -57,12 +81,17 @@ if (import.meta.env.DEV) {
       qids.add(quest.id);
       if (quest.checkpoint.type === 'quiz') {
         const where = `${island.id}/${quest.id}`;
-        const pool = quest.checkpoint.questions;
-        if (pool.length < QUIZ_POOL_TARGET) warnings.push(`${where}: pool has ${pool.length} of ${QUIZ_POOL_TARGET} questions`);
+        const { rules } = quest.checkpoint;
+        // reused questions are checked in their home quest
+        const pool = quest.checkpoint.questions.filter((q) => !q.home);
+        if (pool.length < rules.poolTarget) warnings.push(`${where}: pool has ${pool.length} of ${rules.poolTarget} own questions`);
+        if (!!quest.boss !== rules.long) problems.push(`${where}: ${quest.boss ? 'a boss needs' : 'a regular quest needs'} ${quest.boss ? 'boss' : 'regular'} battle rules`);
+        if (quest.boss && TUTORIALS[where]?.quiz) problems.push(`${where}: a quiz boss ignores its tutorial's quiz`);
         const texts = new Set<string>();
         const byId = new Map<string, { text: string; n: number }>();
         pool.forEach((q, i) => {
           if (!Number.isInteger(q.answer) || q.answer < 0 || q.answer >= q.options.length) warnings.push(`${where} q${i + 1}: bad answer index`);
+          if (rules.long && q.options.length !== 4) warnings.push(`${where} q${i + 1}: boss question should have 4 options`);
           if (!q.hint) warnings.push(`${where} q${i + 1}: missing hint`);
           if (!q.explain) warnings.push(`${where} q${i + 1}: missing explain`);
           const key = normaliseQuestion(q.question);
@@ -78,6 +107,7 @@ if (import.meta.env.DEV) {
     });
     if (!island.quests.at(-1)?.boss) problems.push(`${island.id}: last quest should be a boss`);
   }
+  problems.push(...bossOverlaps);
   for (const key of Object.keys(TUTORIALS)) {
     const [iid, qid] = key.split('/');
     if (!ISLAND_MAP[iid]?.quests.some((q) => q.id === qid)) problems.push(`tutorial for unknown quest ${key}`);

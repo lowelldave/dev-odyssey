@@ -1,16 +1,39 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { GoldCoinIcon } from '../components/art';
+import ItemIcon from '../components/ItemIcon';
 import InlineText from '../components/ui/InlineText';
 import { armBattle } from '../lib/battleNav';
 import { ISLANDS, ISLAND_MAP, REGIONS } from '../data';
-import { TOTAL_QUESTS, countCompleted, isIslandComplete, islandDoneCount, levelInfo, nextQuests, questKey, streak, titleFor, toDay, weakSpots } from '../lib/game';
+import { ITEMS, TOTAL_QUESTS, countCompleted, isIslandComplete, islandDoneCount, levelInfo, nextQuests, questKey, streak, titleFor, toDay, weakSpots } from '../lib/game';
+import { goldEarnedTotal, totalStats } from '../lib/stats';
 import { useStore } from '../store';
 import type { Region } from '../types';
 
 const WEEKS = 26;
 
 export default function Dashboard() {
-  const { xp, completed, quizAttempts, submissions, activity, restDays, weak } = useStore();
+  const { xp, completed, quizAttempts, submissions, activity, restDays, weak, battleStats, trackedSince, goldStats, gold, purchaseLog, purchases } = useStore();
+  const [showAllPurchases, setShowAllPurchases] = useState(false);
+  const battleTotals = useMemo(() => totalStats(battleStats), [battleStats]);
+  const battleRows = useMemo(
+    () =>
+      Object.entries(battleStats)
+        .filter(([, a]) => a.hints + a.freeHints + a.kos + a.flees > 0)
+        .sort(([, a], [, b]) => b.kos + b.flees - (a.kos + a.flees)),
+    [battleStats],
+  );
+  const earned = goldEarnedTotal(goldStats);
+  const earnedRows = [
+    { label: 'Quests', value: goldStats.quests },
+    { label: 'Bonuses', value: goldStats.bonus },
+    { label: 'Retro grant', value: goldStats.retro },
+    { label: '≈ Before tracking (estimate)', value: goldStats.estimate },
+  ].filter((r) => r.value > 0);
+  const purchasesNewest = useMemo(() => [...purchaseLog].reverse(), [purchaseLog]);
+  const shownPurchases = showAllPurchases ? purchasesNewest : purchasesNewest.slice(0, 10);
+  const earlier = purchases - purchaseLog.length;
+  const sinceText = trackedSince ? `Tracked since ${new Date(trackedSince).toLocaleDateString()}` : '';
   const navigate = useNavigate();
   const weakAreas = useMemo(() => weakSpots(weak), [weak]);
   const weakTotal = weakAreas.reduce((n, a) => n + a.count, 0);
@@ -191,6 +214,115 @@ export default function Dashboard() {
         </section>
 
         <section className="card">
+          <h2>⚔️ Battle record</h2>
+          {battleRows.length ? (
+            <>
+              <div className="mini-tiles">
+                <MiniTile label="Hints bought" value={battleTotals.hints} sub={`${battleTotals.hintMp} MP spent`} />
+                <MiniTile label="Training hints" value={battleTotals.freeHints} sub="free" />
+                <MiniTile label="Knockouts" value={battleTotals.kos} sub="HP ran out" />
+                <MiniTile label="Flees" value={battleTotals.flees} sub="left a battle" />
+              </div>
+              <details className="by-area">
+                <summary>By area</summary>
+                <div className="table-wrap">
+                  <table className="stat-table">
+                    <caption className="sr-only">Hints, knockouts and flees per area</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col">Area</th>
+                        <th scope="col">Hints</th>
+                        <th scope="col">Free hints</th>
+                        <th scope="col">KOs</th>
+                        <th scope="col">Flees</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {battleRows.map(([id, a]) => (
+                        <tr key={id}>
+                          <th scope="row">
+                            {ISLAND_MAP[id]?.emoji} {ISLAND_MAP[id]?.name}
+                          </th>
+                          <td>{a.hints}</td>
+                          <td>{a.freeHints}</td>
+                          <td>{a.kos}</td>
+                          <td>{a.flees}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </>
+          ) : (
+            <p className="muted">No battle stats yet. Hints, knockouts and flees are counted from now on.</p>
+          )}
+          {sinceText && <p className="muted small">{sinceText}</p>}
+        </section>
+
+        <section className="card">
+          <h2>🪙 Gold</h2>
+          <p className="gold-total">
+            <GoldCoinIcon size={18} /> Earned: <strong>{earned.toLocaleString()}</strong>
+          </p>
+          <ul className="plain gold-rows">
+            {earnedRows.map((r) => (
+              <li key={r.label}>
+                <div className="row-between">
+                  <span>{r.label}</span>
+                  <span>{r.label.startsWith('≈') ? '≈ ' : ''}{r.value.toLocaleString()}</span>
+                </div>
+                <span className="bar" aria-hidden="true">
+                  <span style={{ width: `${earned ? (r.value / earned) * 100 : 0}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+          {goldStats.estimate > 0 && <p className="muted small">Estimated from the quests you had cleared when tracking began.</p>}
+          <p className="row-between">
+            <span>Spent (tracked)</span>
+            <strong>{goldStats.spent.toLocaleString()}</strong>
+          </p>
+          <p className="row-between">
+            <span>In your purse</span>
+            <strong>{gold.toLocaleString()}</strong>
+          </p>
+        </section>
+
+        <section className="card span-2">
+          <h2>🧾 Purchases</h2>
+          {purchaseLog.length ? (
+            <>
+              <ul className="plain purchase-list">
+                {shownPurchases.map((p, i) => (
+                  <li key={`${p.at}-${i}`} className="row-between">
+                    <span className="purchase-name">
+                      <ItemIcon id={p.item} size={20} /> {ITEMS[p.item].name}
+                      <span className="muted small"> · {p.seller === 'merchant' ? 'Merchant · 25% off' : 'Item Shop'}</span>
+                    </span>
+                    <span>
+                      {p.price.toLocaleString()} gold <span className="muted small">· {new Date(p.at).toLocaleDateString()}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {purchasesNewest.length > 10 && (
+                <button className="btn btn-sm" aria-expanded={showAllPurchases} onClick={() => setShowAllPurchases((v) => !v)} data-sfx="toggle">
+                  {showAllPurchases ? 'Show fewer' : `Show all (${purchasesNewest.length})`}
+                </button>
+              )}
+              {earlier > 0 && (
+                <p className="muted small">
+                  {earlier} earlier purchase{earlier === 1 ? ' was' : 's were'} made before history was kept.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="muted">Nothing bought yet. Visit the Item Shop near Web Village.</p>
+          )}
+        </section>
+
+        <section className="card">
           <h2>⚔️ Recent trials</h2>
           {recentQuizzes.length ? (
             <ul className="plain">
@@ -235,10 +367,20 @@ export default function Dashboard() {
               })}
             </ul>
           ) : (
-            <p className="muted">Boss battles ask you to submit a GitHub repo. Approved projects are listed here, ready for your resume.</p>
+            <p className="muted">Most bosses ask for a GitHub repo. Approved projects are listed here, ready for your resume.</p>
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+function MiniTile({ label, value, sub }: { label: string; value: number; sub: string }) {
+  return (
+    <div className="mini-tile">
+      <span className="tile-label">{label}</span>
+      <strong className="mini-value">{value.toLocaleString()}</strong>
+      <span className="muted small">{sub}</span>
     </div>
   );
 }

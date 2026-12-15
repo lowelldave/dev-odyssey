@@ -1,20 +1,26 @@
-import { useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Celebration from './components/Celebration';
 import Hud from './components/Hud';
 import Onboarding from './components/Onboarding';
 import ToastHost from './components/ui/Toast';
 import BattlePage from './pages/BattlePage';
+import Bestiary from './pages/Bestiary';
 import Dashboard from './pages/Dashboard';
 import IslandPage from './pages/IslandPage';
 import Profile from './pages/Profile';
 import QuestPage from './pages/QuestPage';
 import WorldMap from './pages/WorldMap';
+import { isTypingTarget, modalOpen, plainKey } from './lib/hotkeys';
 import { type Sfx, sfx } from './lib/sound';
 import { consumeRetroGrant, useStore } from './store';
 
 export default function App() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
+  // the M hotkey is registered once, so it reads the current page through a ref
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
 
   // RPG menu sounds: any button/link/option click blips; elements can pick a
   // different sound with data-sfx="confirm|back|toggle|none".
@@ -29,6 +35,30 @@ export default function App() {
     };
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);
+  }, []);
+  // M opens the map menu from any page. Session-only flag: a refresh never reopens it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!plainKey(e, 'm') || isTypingTarget(e.target)) return;
+      // H, P, E and the digits stay the battle's
+      if (pathRef.current.endsWith('/battle') || useStore.getState().battle) return;
+      // sheets, the victory screen, the intro, the defeat modal and the phone drawer own the keyboard
+      if (modalOpen() || document.querySelector('.hud.is-open')) return;
+      e.preventDefault();
+      if (pathRef.current !== '/') navigate('/');
+      useStore.getState().requestMenu();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [navigate]);
+  // another tab saved: pick up its state. Rehydrate merges over the current state, so session fields survive,
+  // and it does not write back, so the two tabs cannot ping-pong.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === 'dev-odyssey-save' && e.newValue) void useStore.persist.rehydrate();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
   // a battle still open on load was abandoned by a refresh: close it without recording anything
   // (HP already lost stays lost; a knockout revives), and never leave regeneration paused
@@ -82,6 +112,7 @@ export default function App() {
           <Route path="/island/:islandId/quest/:questId" element={<QuestPage />} />
           <Route path="/island/:islandId/quest/:questId/battle" element={<BattlePage />} />
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/bestiary" element={<Bestiary />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

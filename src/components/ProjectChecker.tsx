@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { type CheckReport, parseRepoUrl, runProjectCheck } from '../lib/github';
 import { type GoldAward, questKey } from '../lib/game';
 import { monstersOf } from '../data/monsters';
-import { useReducedMotion } from '../lib/motion';
+import { REVEAL_MS } from '../lib/textSpeed';
+import { useTextSpeed } from '../lib/useTextSpeed';
 import { sfx } from '../lib/sound';
 import { useStore } from '../store';
 import type { Island, ProjectCheckpoint, Quest } from '../types';
@@ -39,7 +40,7 @@ export default function ProjectChecker({
   const [revealed, setRevealed] = useState(0);
   // gold from a first clear; 0 for a re-check of a cleared quest
   const [goldWon, setGoldWon] = useState<GoldAward | null>(null);
-  const reduced = useReducedMotion();
+  const speed = useTextSpeed();
   const pending = useRef<(() => void) | null>(null);
   const boss = monstersOf(island.id).boss;
 
@@ -53,7 +54,7 @@ export default function ProjectChecker({
       if (report.passed) setGoldWon(completeQuest(island.id, quest.id, { score: report.score, repo: report.repo }));
     };
     pending.current = finish;
-    if (reduced || total === 0) {
+    if (speed === 'instant' || total === 0) {
       setRevealed(total);
       finish();
       return;
@@ -68,7 +69,7 @@ export default function ProjectChecker({
         window.clearInterval(id);
         finish();
       }
-    }, 380);
+    }, REVEAL_MS[speed]);
     // leaving mid-reveal must not lose the clear
     return () => {
       window.clearInterval(id);

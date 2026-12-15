@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
+import { HP_REVIVE } from '../../lib/game';
 import { useFocusTrap } from '../../lib/focus';
 import { HeroDefeatedArt } from '../art';
 
@@ -10,6 +11,8 @@ import { HeroDefeatedArt } from '../art';
  */
 export default function DefeatModal({
   monsterName,
+  boss = false,
+  maxDamage,
   correct,
   answered,
   total,
@@ -17,6 +20,9 @@ export default function DefeatModal({
   onWake,
 }: {
   monsterName: string;
+  /** a boss fight: the copy says quest, and warns how hard a boss hits */
+  boss?: boolean;
+  maxDamage: number;
   correct: number;
   answered: number;
   total: number;
@@ -40,11 +46,11 @@ export default function DefeatModal({
           <p>
             You answered {correct} of {answered} correctly before falling, with {total - answered} {total - answered === 1 ? 'question' : 'questions'} left. No EXP this time.
           </p>
-          <p>You will wake with 25 HP, and it keeps refilling at 1 per minute.</p>
+          <p>You will wake with {HP_REVIVE} HP, and it keeps refilling at 1 per minute.</p>
         </div>
         <div className="next-choices">
           <button className="btn btn-primary" onClick={onWake} data-autofocus data-sfx="back">
-            Wake up and return to the lesson
+            {boss ? 'Wake up and return to the quest' : 'Wake up and return to the lesson'}
           </button>
           {innIslandId && (
             <Link className="btn" to={`/island/${innIslandId}`} data-sfx="confirm">
@@ -52,7 +58,9 @@ export default function DefeatModal({
             </Link>
           )}
         </div>
-        <p className="muted small">Review the lesson, then begin again with new questions.</p>
+        <p className="muted small">
+          {boss ? `Rest before you return: a boss hit can take up to ${maxDamage} HP.` : 'Review the lesson, then begin again with new questions.'}
+        </p>
       </div>
     </div>,
     document.body,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { MAX_SESSION_MINUTES, levelInfo, streak, titleFor } from '../lib/game';
 import { useStore } from '../store';
 import { Cursor } from './art';
@@ -8,6 +8,7 @@ import Purse from './Purse';
 const NAV = [
   { to: '/', icon: '🗺️', label: 'World' },
   { to: '/dashboard', icon: '📜', label: 'Adventure Log' },
+  { to: '/bestiary', icon: '📖', label: 'Bestiary' },
   { to: '/profile', icon: '🛡️', label: 'Status' },
 ];
 
@@ -22,6 +23,8 @@ export default function Hud() {
   const st = streak(activity, restDays);
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const requestMenu = useStore((s) => s.requestMenu);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLElement>(null);
@@ -143,6 +146,19 @@ export default function Hud() {
           {navLinks}
         </nav>
         <div className="hud-drawer-row">
+          <button
+            type="button"
+            className="chip chip-btn"
+            data-sfx="confirm"
+            aria-keyshortcuts="M"
+            onClick={() => {
+              setOpen(false);
+              navigate('/');
+              requestMenu();
+            }}
+          >
+            ☰ Map menu <kbd className="kbd">M</kbd>
+          </button>
           {soundBtn}
           {timer && <TimerChip startedAt={timer.startedAt} onStop={stopTimer} />}
         </div>

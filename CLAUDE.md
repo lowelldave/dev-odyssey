@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Dev Odyssey is a JRPG-styled, client-only learning roadmap: 38 "areas" (islands) of sequential quests across 4 regions. Each quest ends in a quiz or a boss project, and the boss project is graded rule-by-rule against a public GitHub repo. There is no backend: all progress lives in `localStorage`. The app is deployed to GitHub Pages at https://lowelldave.github.io/dev-odyssey/.
+Dev Odyssey is a JRPG-styled, client-only learning roadmap: 38 "areas" (islands) of sequential quests across 4 regions. Each quest ends in a quiz battle, and each area ends in a boss. 32 bosses are projects graded rule-by-rule against a public GitHub repo; the 6 theory areas (web, security, cloud, architecture, ai-fundamentals, llm) end in a 30-question boss quiz battle instead. There is no backend: all progress lives in `localStorage`. The app is deployed to GitHub Pages at https://lowelldave.github.io/dev-odyssey/.
 
 ## Commands
 
@@ -24,11 +24,12 @@ Stack: Vite 5, React 18, TypeScript 5 (strict), react-router-dom 6 (`HashRouter`
 
 ### Content is data (`src/data/`)
 - `core.ts`, `polyglot.ts`, `stacks.ts`, `ai.ts` export the islands, written with the compact builders in `helpers.ts`:
-  - Quests and checkpoints: `quest`, `boss`, `quiz`/`q`, `project`.
+  - Quests and checkpoints: `quest`, `boss` (repo project), `bossQuiz` (boss quiz battle), `quiz`/`q`, `project`.
   - Rule helpers: `file`, `has`, `dep`, `pyDep`, `dockerfile`, `ciWorkflow`, `portfolio(minCommits)`, etc.
 - Island `pos` coordinates are authored on a 2800×1900 plane. `requires` lists prerequisite island ids, which form the unlock graph and the roads on the map.
-- The last quest of every island must be a `boss`.
-- `tutorials/*.ts` holds step-by-step tutorial content keyed `"islandId/questId"`. `index.ts` merges these into quests (`withTutorials`), and a tutorial's `quiz` **replaces** the quest's checkpoint questions. Only the first 5 Heartlands areas have tutorials so far; other quests fall back to `lessons`/`practice`.
+- The last quest of every island must be a boss (`boss` or `bossQuiz`) with quest id `boss`. Saves are keyed by that id, so never rename it.
+- `bossPools/*.ts` holds the 30 own questions of each quiz boss. `withBossPools` in `index.ts` adds the area's other quiz questions, tagged with `home` (`island/quest`) so their weak-spot stats stay under the original quest. A quiz boss's tutorial becomes `sideGuide`, shown under the optional, ungraded side project.
+- `tutorials/*.ts` holds step-by-step tutorial content keyed `"islandId/questId"`. `index.ts` merges these into quests (`withTutorials`), and a tutorial's `quiz` is **merged into** the quest's question pool (its wording wins on duplicates). Only the first 5 Heartlands areas have tutorials so far; other quests fall back to `lessons`/`practice`.
 - `monsters.ts` names each area's minion and boss (one of 8 sprite families). Each normal quest holds back one minion and the boss quest holds back the boss.
 - `index.ts` runs **dev-only content validation** that logs to the console:
   - duplicate ids
@@ -40,6 +41,7 @@ Stack: Vite 5, React 18, TypeScript 5 (strict), react-router-dom 6 (`HashRouter`
   Check the console after editing content.
 
 ### Game state and rules
+- `src/lib/battle.ts` holds the battle rules. Every number of a fight (draw, monster HP, miss damage, pass percent) comes from the `BattleRules` object on its checkpoint: `REGULAR_BATTLE` or `BOSS_BATTLE`. Don't hardcode them or branch on `quest.boss`.
 - `src/lib/items.ts` holds the gold and item rules (prices, carry limits, `rollQuestGold`, `retroGold`). The store keeps `gold` and `items` (persist v4 grants past clears gold once via `consumeRetroGrant`), and the auto-shield flag lives on the persisted `battle`.
 - `src/store.ts` is the single zustand store, persisted under the localStorage key `dev-odyssey-save` (`version` + `migrate`; `celebration` is excluded from persistence).
   - `completed` is keyed by `questKey(islandId, questId)` = `"island/quest"`.

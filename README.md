@@ -1,6 +1,6 @@
 # ⚔️ Dev Odyssey
 
-A JRPG-style adventure for leveling up as a web developer. Explore the **Realm of Devoria**: **38 areas** (subjects) and **158 quests**. Each quest has a briefing, study links, a training task, and a checkpoint: either a **trial** (quiz) or a **boss battle**, a portfolio project that is checked automatically against your public GitHub repository. Clear every quest in an area to open the roads to new lands.
+A JRPG-style adventure for leveling up as a web developer. Explore the **Realm of Devoria**: **38 areas** (subjects) and **158 quests**. Each quest has a briefing, study links, a training task, and a checkpoint: either a **trial** (quiz) or a **boss battle**. Most bosses are portfolio projects checked automatically against your public GitHub repository; six theory areas (Web, Security, Cloud, Architecture, AI Fundamentals, LLMs) end in a 30-question quiz battle instead, with the project as an optional side quest. Clear every quest in an area to open the roads to new lands.
 
 ## Lands
 
@@ -15,7 +15,7 @@ A JRPG-style adventure for leveling up as a web developer. Explore the **Realm o
 
 - **Overworld map**: forests, grasslands, desert and snowy highlands, with villages, castles, towers, caves, shrines and forges. Sealed areas hide in fog, roads get paved as you clear areas, a pixel-art hero shows where you are, and "!" markers flag open quests. A list view covers small screens.
 - **JRPG menu windows**, trials with a battle-command answer menu (shuffled every attempt, 75% to pass), and boss battles
-- **Rule-based GitHub checker**: reads your repo's file tree, dependencies, file contents, commit count, README quality and repo metadata, then shows a pass/fail report with a hint for each failed check
+- **Rule-based GitHub checker** (for the project bosses): reads your repo's file tree, dependencies, file contents, commit count, README quality and repo metadata, then shows a pass/fail report with a hint for each failed check
 - **Portfolio standards** on every project: a README with a screenshot and setup steps, a repo description, a live demo link, a real commit history and a `.gitignore`
 - **EXP, levels, titles (Novice → Living Legend), 21 achievements and a daily streak**
 - **Adventure Log**: stats, region progress, an activity heatmap, topics to review, quiz history and your portfolio projects

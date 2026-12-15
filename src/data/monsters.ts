@@ -61,3 +61,15 @@ export const MONSTERS: Record<string, AreaMonsters> = {
 
 const FALLBACK = m('slime', 'Glitch Slime', 'drake', 'Glitch Drake');
 export const monstersOf = (islandId: string) => MONSTERS[islandId] ?? FALLBACK;
+
+export interface Foe {
+  family: Family;
+  name: string;
+  boss: boolean;
+}
+
+/** The monster a quest's battle is fought against: the area's boss on the boss quest, otherwise its minion. */
+export function foeOf(islandId: string, quest: { boss?: boolean }): Foe {
+  const mons = monstersOf(islandId);
+  return quest.boss ? { ...mons.boss, boss: true } : { ...mons.minion, boss: false };
+}

@@ -1,7 +1,8 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { ISLANDS, ISLAND_MAP } from './data';
 import { computeBadges } from './lib/badges';
+import { defeatKey, deriveDefeats, parseDefeats } from './lib/bestiary';
 import {
   type Completed,
   type Inventory,
@@ -24,6 +25,7 @@ import {
   XP,
   applyAnswer,
   campfireDays,
+  countCompleted,
   canBuy,
   goldAward,
   merchantActive,
@@ -42,10 +44,35 @@ import {
   retroGold,
   rollInn,
   rollMissDamage,
+  type BattleRules,
   today,
   toDay,
 } from './lib/game';
+import {
+  type AreaBattleStats,
+  type GoldStats,
+  type Purchase,
+  EMPTY_GOLD_STATS,
+  bumpStat,
+  estimateEarned,
+  logPurchase,
+  parseBattleStats,
+  parseGoldStats,
+  parsePurchaseLog,
+} from './lib/stats';
+import {
+  type SnapshotReason,
+  SnapshotFailedError,
+  dropOldestSnapshot,
+  isQuotaError,
+  readSnapshot,
+  writeSnapshot,
+} from './lib/snapshots';
+import { type TextSpeed, parseTextSpeed } from './lib/textSpeed';
 import type { Island } from './types';
+
+/** What happened to the automatic snapshot taken before an overwrite. */
+export type SnapStatus = 'ok' | 'skipped' | 'failed';
 
 export interface QuizAttempt {
   key: string;
@@ -150,15 +177,28 @@ interface State {
   dialoguesSeen: Record<string, true>;
   uiSkin: UiSkin;
   spriteStyle: SpriteStyle;
+  /** speed of the Sage's intro and the boss-report reveal (a preference: not exported) */
+  textSpeed: TextSpeed;
+  /** islandId -> hint, knockout and flee counts, tracked from persist v6 */
+  battleStats: Record<string, AreaBattleStats>;
+  /** "island:minion|boss" -> times defeated (every pass counts, replays included; training never) */
+  defeats: Record<string, number>;
+  purchaseLog: Purchase[];
+  /** gold earned by source, tracked from persist v6; `estimate` is a one-off figure for what came before */
+  goldStats: GoldStats;
+  /** when the v6 counters started */
+  trackedSince: string | null;
 
   /* session only: never persisted */
   menuCursor: string | null;
   /** hint keys ("island/quest#poolIndex") paid for in the current battle */
   hintsBought: Record<string, true>;
   toast: Toast | null;
+  /** M was pressed: the map menu should open (consumed by MapMenu) */
+  menuRequest: boolean;
 
   startBattle: (key: string, drawn: number[]) => void;
-  takeHit: () => { damage: number; hp: number; defeated: boolean; deflected: boolean };
+  takeHit: (damage: BattleRules['damage']) => { damage: number; hp: number; defeated: boolean; deflected: boolean };
   drinkPotion: () => { result: 'ok' | 'none' | 'full' | 'no-battle'; healed: number; hp: number };
   restInTent: () => 'ok' | 'none' | 'in-battle' | 'full';
   drinkEther: () => { result: 'ok' | 'none' | 'full'; restored: number; mp: number };
@@ -168,6 +208,9 @@ interface State {
   finishTraining: () => void;
   expireMerchant: () => void;
   endBattle: () => void;
+  /** an explicit flee (or leaving after an answer): counts once, then closes the battle like endBattle */
+  fleeBattle: () => void;
+  noteFreeHint: (islandId: string) => void;
   spendMp: (cost: number) => boolean;
   buyHint: (hintKey: string) => 'ok' | 'owned' | 'no-mp';
   redeemInn: () => boolean;
@@ -180,6 +223,10 @@ interface State {
   markDialogueSeen: (id: string) => void;
   setUiSkin: (skin: UiSkin) => void;
   setSpriteStyle: (style: SpriteStyle) => void;
+  setTextSpeed: (speed: TextSpeed) => void;
+  forgetDialogue: (id: string) => void;
+  requestMenu: () => void;
+  clearMenuRequest: () => void;
   noteBackup: () => void;
 
   setSound: (on: boolean) => void;
@@ -195,12 +242,14 @@ interface State {
   stopTimer: () => void;
   addMinutes: (minutes: number) => void;
   dismissCelebration: () => void;
-  importData: (json: string) => void;
-  reset: () => void;
+  /** Snapshots the current save first; throws SnapshotFailedError (nothing changed) if that fails and `force` is not set. */
+  importData: (json: string, opts?: { force?: boolean }) => { snapshot: SnapStatus };
+  reset: (opts?: { force?: boolean }) => { snapshot: SnapStatus };
+  restoreSnapshot: (id: string, opts?: { force?: boolean }) => { snapshot: SnapStatus };
 }
 
 /** Persisted-store version; exports carry it too so older files stay importable. */
-const STORE_VERSION = 5;
+const STORE_VERSION = 6;
 
 const initial = {
   name: 'Hero',
@@ -239,6 +288,13 @@ const initial = {
   dialoguesSeen: {} as Record<string, true>,
   uiSkin: 'classic' as UiSkin,
   spriteStyle: 'auto' as SpriteStyle,
+  textSpeed: 'normal' as TextSpeed,
+  battleStats: {} as Record<string, AreaBattleStats>,
+  defeats: {} as Record<string, number>,
+  purchaseLog: [] as Purchase[],
+  goldStats: { ...EMPTY_GOLD_STATS } as GoldStats,
+  trackedSince: null as string | null,
+  menuRequest: false,
   menuCursor: null as string | null,
   hintsBought: {} as Record<string, true>,
   toast: null as Toast | null,
@@ -334,6 +390,10 @@ const innRestore = (s: State, now: number) => {
 
 /** Pick only known save fields, with basic type checks. */
 function parseSave(data: Record<string, unknown>) {
+  // a file or snapshot written by a newer deploy (another tab) must not be read with older rules
+  if (typeof data.version === 'number' && data.version > STORE_VERSION) {
+    throw new Error('This save is from a newer version of Dev Odyssey.');
+  }
   const completed: Completed = {};
   if (isRecord(data.completed)) {
     for (const [k, v] of Object.entries(data.completed)) {
@@ -401,6 +461,14 @@ function parseSave(data: Record<string, unknown>) {
   if (isRecord(mv) && typeof mv.islandId === 'string' && ISLAND_MAP[mv.islandId] && typeof mv.arrivedAt === 'number' && Number.isFinite(mv.arrivedAt)) {
     merchant = { islandId: mv.islandId, arrivedAt: Math.min(now, mv.arrivedAt) };
   }
+  const hasGold = typeof data.gold === 'number' && Number.isFinite(data.gold) && data.gold >= 0;
+  // a file from before gold existed gets the same retroactive grant as an upgraded save
+  const gold = hasGold ? Math.min(GOLD_CAP, Math.round(data.gold as number)) : retroGold(completed);
+  const goldStats: GoldStats = isRecord(data.goldStats)
+    ? parseGoldStats(data.goldStats)
+    : !hasGold
+      ? { ...EMPTY_GOLD_STATS, retro: gold }
+      : { ...EMPTY_GOLD_STATS, estimate: estimateEarned(completed, gold) };
   return {
     name: str(data.name, initial.name).slice(0, 30),
     avatar: str(data.avatar, initial.avatar),
@@ -415,11 +483,17 @@ function parseSave(data: Record<string, unknown>) {
     mp: Math.round(num(data.mp, 0, mpMax, mpMax)),
     mpAt: stamp(data.mpAt),
     innOffer,
-    // a file from before gold existed gets the same retroactive grant as an upgraded save
-    gold:
-      typeof data.gold === 'number' && Number.isFinite(data.gold) && data.gold >= 0
-        ? Math.min(GOLD_CAP, Math.round(data.gold))
-        : retroGold(completed),
+    gold,
+    goldStats,
+    defeats: isRecord(data.defeats) ? parseDefeats(data.defeats) : deriveDefeats(completed, quizAttempts, submissions),
+    battleStats: parseBattleStats(data.battleStats),
+    purchaseLog: parsePurchaseLog(data.purchaseLog),
+    trackedSince:
+      typeof data.trackedSince === 'string'
+        ? data.trackedSince
+        : Object.keys(completed).length || gold > 0
+          ? new Date().toISOString()
+          : null,
     items,
     weak: parseWeak(data.weak),
     purchases:
@@ -434,6 +508,31 @@ function parseSave(data: Record<string, unknown>) {
     restDays,
   };
 }
+
+/** The main save must never lose to snapshots: on a full quota, snapshots are dropped (oldest first) and the write retried. */
+let storageWarned = false;
+const guardedLocalStorage = {
+  getItem: (name: string) => localStorage.getItem(name),
+  removeItem: (name: string) => localStorage.removeItem(name),
+  setItem: (name: string, value: string) => {
+    for (;;) {
+      try {
+        localStorage.setItem(name, value);
+        storageWarned = false;
+        return;
+      } catch (e) {
+        if (!isQuotaError(e)) throw e;
+        if (dropOldestSnapshot()) continue;
+        if (!storageWarned) {
+          storageWarned = true;
+          // deferred: showing a toast sets state, which would write (and fail) again inside this call
+          queueMicrotask(() => useStore.getState().showToast('Browser storage is full. Export a Save Scroll now.'));
+        }
+        return;
+      }
+    }
+  },
+};
 
 export const useStore = create<State>()(
   persist(
@@ -465,11 +564,13 @@ export const useStore = create<State>()(
         const quest = island.quests.find((q) => q.id === questId)!;
         const isQuiz = quest.checkpoint.type === 'quiz';
         const now = Date.now();
+        // every pass defeats the monster again, replays included (completeQuest only runs on a pass)
+        const dk = defeatKey(islandId, quest.boss ? 'boss' : 'minion');
+        const defeats = { ...s.defeats, [dk]: (s.defeats[dk] ?? 0) + 1 };
         if (s.completed[key]) {
-          // a passed replay of a cleared quiz also rolls the Inn (project bosses never do)
-          if (isQuiz && extra?.score !== undefined && rollInn()) {
-            set({ innOffer: { islandId, afterQuestId: questId, rolledAt: new Date(now).toISOString() } });
-          }
+          // a passed replay of a cleared quiz, a quiz boss included, also rolls the Inn (project bosses never do)
+          const replayInn = isQuiz && extra?.score !== undefined && rollInn();
+          set({ defeats, ...(replayInn ? { innOffer: { islandId, afterQuestId: questId, rolledAt: new Date(now).toISOString() } } : {}) });
           return null;
         }
         const before = s.completed;
@@ -494,6 +595,9 @@ export const useStore = create<State>()(
           completed: after,
           xp: s.xp + gained,
           gold: Math.min(GOLD_CAP, s.gold + award.total),
+          defeats,
+          // earned is recorded in full even when GOLD_CAP clamps the purse
+          goldStats: { ...s.goldStats, quests: s.goldStats.quests + award.base, bonus: s.goldStats.bonus + award.perfect + award.streak },
           activity,
           ...(islandCompleted
             ? {
@@ -542,17 +646,22 @@ export const useStore = create<State>()(
         });
       },
 
-      takeHit: () => {
+      takeHit: (range) => {
         const s = get();
         if (s.battle?.shield && s.items.shield > 0) {
           // the shield is spent only when it actually deflects; no damage is rolled
           set({ items: { ...s.items, shield: s.items.shield - 1 }, battle: { ...s.battle, shield: false } });
           return { damage: 0, hp: hpNow(s).value, defeated: false, deflected: true };
         }
-        const damage = rollMissDamage();
+        const damage = rollMissDamage(range);
         const hp = Math.max(0, hpNow(s).value - damage);
         // persisted straight away so a refresh can't undo or re-roll the damage
-        set({ hp, hpAt: s.hpAt === null ? null : Date.now() });
+        const area = s.battle?.key.split('/')[0];
+        set({
+          hp,
+          hpAt: s.hpAt === null ? null : Date.now(),
+          ...(hp <= 0 && area ? { battleStats: bumpStat(s.battleStats, area, { kos: 1 }) } : {}),
+        });
         return { damage, hp, defeated: hp <= 0, deflected: false };
       },
 
@@ -604,7 +713,13 @@ export const useStore = create<State>()(
         const price = priceOf(id, seller);
         const r = canBuy(s.gold, s.items, id, price);
         if (r !== 'ok') return r;
-        set({ gold: s.gold - price, items: { ...s.items, [id]: s.items[id] + 1 }, purchases: s.purchases + 1 });
+        set({
+          gold: s.gold - price,
+          items: { ...s.items, [id]: s.items[id] + 1 },
+          purchases: s.purchases + 1,
+          purchaseLog: logPurchase(s.purchaseLog, { item: id, price, seller, at: new Date().toISOString() }),
+          goldStats: { ...s.goldStats, spent: s.goldStats.spent + price },
+        });
         return 'ok';
       },
 
@@ -631,6 +746,14 @@ export const useStore = create<State>()(
         set({ hp: s.hp > 0 ? s.hp : HP_REVIVE, hpAt: Date.now(), battle: null });
       },
 
+      fleeBattle: () => {
+        const s = get();
+        if (s.battle && s.hp > 0) set({ battleStats: bumpStat(s.battleStats, s.battle.key.split('/')[0], { flees: 1 }) });
+        get().endBattle();
+      },
+
+      noteFreeHint: (islandId) => set((s) => ({ battleStats: bumpStat(s.battleStats, islandId, { freeHints: 1 }) })),
+
       spendMp: (cost) => {
         const s = get();
         const m = mpNow(s);
@@ -642,7 +765,11 @@ export const useStore = create<State>()(
       buyHint: (hintKey) => {
         if (get().hintsBought[hintKey]) return 'owned';
         if (!get().spendMp(HINT_COST)) return 'no-mp';
-        set((s) => ({ hintsBought: { ...s.hintsBought, [hintKey]: true } }));
+        const area = (get().battle?.key ?? hintKey).split('/')[0];
+        set((s) => ({
+          hintsBought: { ...s.hintsBought, [hintKey]: true },
+          battleStats: bumpStat(s.battleStats, area, { hints: 1, hintMp: HINT_COST }),
+        }));
         return 'ok';
       },
 
@@ -682,6 +809,14 @@ export const useStore = create<State>()(
       markDialogueSeen: (id) => set((s) => ({ dialoguesSeen: { ...s.dialoguesSeen, [id]: true } })),
       setUiSkin: (uiSkin) => set({ uiSkin }),
       setSpriteStyle: (spriteStyle) => set({ spriteStyle }),
+      setTextSpeed: (textSpeed) => set({ textSpeed }),
+      forgetDialogue: (id) =>
+        set((s) => {
+          const { [id]: _gone, ...rest } = s.dialoguesSeen;
+          return { dialoguesSeen: rest };
+        }),
+      requestMenu: () => set({ menuRequest: true }),
+      clearMenuRequest: () => set({ menuRequest: false }),
       noteBackup: () => set({ lastBackupAt: new Date().toISOString() }),
 
       startTimer: (key) => {
@@ -701,36 +836,30 @@ export const useStore = create<State>()(
       addMinutes: (minutes) => set((s) => ({ activity: bump(s.activity, Math.max(0, minutes)) })),
       dismissCelebration: () => set({ celebration: null }),
 
-      importData: (json) => {
-        let data: unknown;
-        try {
-          data = JSON.parse(json);
-        } catch {
-          throw new Error('This file does not look like a Dev Odyssey save.');
-        }
-        if (!isRecord(data) || !isRecord(data.completed)) {
-          throw new Error('This file does not look like a Dev Odyssey save.');
-        }
-        const save = parseSave(data);
-        // githubToken, sound, skins and dialogues are not part of a save, so they stay as they are
-        set((s) => {
-          // areas already cleared in the file must not replay their purification animation
-          const purifiedSeen = { ...s.purifiedSeen };
-          for (const i of ISLANDS) if (isIslandComplete(save.completed, i)) purifiedSeen[i.id] = true;
-          return {
-            ...save,
-            purifiedSeen,
-            // badges earned in the file are not news
-            badgesSeen: earnedBadges(save),
-            battle: null,
-            lastDraw: {},
-            hintsBought: {},
-            timer: null,
-            celebration: null,
-          };
-        });
+      importData: (json, opts) => {
+        const save = parseSaveJson(json);
+        return { snapshot: overwrite('import', opts?.force, () => applySave(save)) };
       },
-      reset: () => set((s) => ({ ...initial, sound: s.sound, uiSkin: s.uiSkin, spriteStyle: s.spriteStyle })),
+      restoreSnapshot: (id, opts) => {
+        const payload = readSnapshot(id);
+        if (payload === null) throw new Error('That snapshot is gone.');
+        const save = parseSaveJson(payload);
+        // `keep` stops the snapshot being restored from being evicted by the one taken now
+        return { snapshot: overwrite('restore', opts?.force, () => applySave(save), id) };
+      },
+      // sound, window style, sprite style and text speed are preferences and survive a reset
+      reset: (opts) => ({
+        snapshot: overwrite('reset', opts?.force, () =>
+          set((s) => ({
+            ...initial,
+            goldStats: { ...EMPTY_GOLD_STATS },
+            sound: s.sound,
+            uiSkin: s.uiSkin,
+            spriteStyle: s.spriteStyle,
+            textSpeed: s.textSpeed,
+          })),
+        ),
+      }),
     }),
     {
       name: 'dev-odyssey-save',
@@ -783,53 +912,137 @@ export const useStore = create<State>()(
           s.potionAreas = {};
           s.ironWill = {};
         }
+        // v6: stats, defeats, purchase log and gold ledger. Every step is `??=` or guarded, so running it twice
+        // (an old tab can write `version: 5` back over v6 data) neither wipes nor re-seeds anything.
+        if (version < 6) {
+          const completed = s.completed ?? {};
+          s.defeats ??= deriveDefeats(completed, s.quizAttempts ?? [], s.submissions ?? []);
+          s.battleStats ??= {};
+          s.purchaseLog ??= [];
+          if (!isRecord(s.goldStats)) {
+            // below v4 the grant above is an exact figure; otherwise only an estimate is possible
+            s.goldStats =
+              version < 4
+                ? { ...EMPTY_GOLD_STATS, retro: s.gold ?? 0 }
+                : { ...EMPTY_GOLD_STATS, estimate: estimateEarned(completed, s.gold ?? 0) };
+          }
+          if (s.trackedSince === undefined) {
+            s.trackedSince = Object.keys(completed).length || (s.gold ?? 0) > 0 ? new Date().toISOString() : null;
+          }
+        }
         return s as State;
       },
       // a future arrival time (clock moved back) is clamped so the merchant can't stay for longer than 48 h
       merge: (persisted, current) => {
         const merged = { ...current, ...(persisted as Partial<State>) };
         if (merged.merchant) merged.merchant = { ...merged.merchant, arrivedAt: Math.min(Date.now(), merged.merchant.arrivedAt) };
+        // a shallow merge leaves nested sub-fields missing in older saves, so rebuild them
+        merged.goldStats = parseGoldStats(merged.goldStats);
+        merged.battleStats = parseBattleStats(merged.battleStats);
+        merged.defeats = parseDefeats(merged.defeats);
+        merged.purchaseLog = parsePurchaseLog(merged.purchaseLog);
+        merged.textSpeed = parseTextSpeed(merged.textSpeed);
         return merged;
       },
+      storage: createJSONStorage(() => guardedLocalStorage),
       // session-only fields stay out of localStorage
-      partialize: ({ celebration: _c, menuCursor: _m, hintsBought: _h, toast: _t, ...rest }) => rest,
+      partialize: ({ celebration: _c, menuCursor: _m, hintsBought: _h, toast: _t, menuRequest: _r, ...rest }) => rest,
     },
   ),
 );
 
-export function exportSave(): string {
+/** The Save Scroll object: shared by the export file and by snapshots. Tokens and preferences stay out. */
+export function buildSave(s: State) {
+  return {
+    app: 'dev-odyssey',
+    version: STORE_VERSION,
+    name: s.name,
+    avatar: s.avatar,
+    xp: s.xp,
+    completed: s.completed,
+    quizAttempts: s.quizAttempts,
+    submissions: s.submissions,
+    activity: s.activity,
+    notes: s.notes,
+    hp: s.hp,
+    // null (paused in battle) is exported as "now"
+    hpAt: s.hpAt ?? Date.now(),
+    mp: s.mp,
+    mpAt: s.mpAt,
+    innOffer: s.innOffer,
+    chests: s.chests,
+    restTokens: s.restTokens,
+    restDays: s.restDays,
+    gold: s.gold,
+    items: s.items,
+    weak: s.weak,
+    merchant: s.merchant,
+    purchases: s.purchases,
+    potionAreas: s.potionAreas,
+    ironWill: s.ironWill,
+    defeats: s.defeats,
+    battleStats: s.battleStats,
+    purchaseLog: s.purchaseLog,
+    goldStats: s.goldStats,
+    trackedSince: s.trackedSince,
+  };
+}
+
+export const exportSave = (): string => JSON.stringify(buildSave(useStore.getState()), null, 2);
+
+/* ---------- overwrite paths (import, reset, restore) ---------- */
+
+function parseSaveJson(json: string) {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new Error('This file does not look like a Dev Odyssey save.');
+  }
+  if (!isRecord(data) || !isRecord(data.completed)) throw new Error('This file does not look like a Dev Odyssey save.');
+  return parseSave(data);
+}
+
+/** Replace the save with a parsed one. githubToken, sound, skins, text speed and dialogues are not part of a save, so they stay. */
+function applySave(save: ReturnType<typeof parseSave>) {
+  useStore.setState((s) => {
+    // areas already cleared in the file must not replay their purification animation
+    const purifiedSeen = { ...s.purifiedSeen };
+    for (const i of ISLANDS) if (isIslandComplete(save.completed, i)) purifiedSeen[i.id] = true;
+    return {
+      ...save,
+      purifiedSeen,
+      // badges earned in the file are not news
+      badgesSeen: earnedBadges(save),
+      battle: null,
+      lastDraw: {},
+      hintsBought: {},
+      timer: null,
+      celebration: null,
+    };
+  });
+}
+
+/** Snapshot the current save (skipped when there is nothing to lose). Exposed for the dev hooks. */
+export function snapshotNow(reason: SnapshotReason, keep?: string): SnapStatus {
   const s = useStore.getState();
-  const { name, avatar, xp, completed, quizAttempts, submissions, activity, notes, hp, mp, mpAt, innOffer, chests, restTokens, restDays, gold, items, weak, merchant, purchases, potionAreas, ironWill } = s;
-  return JSON.stringify(
-    {
-      app: 'dev-odyssey',
-      version: STORE_VERSION,
-      name,
-      avatar,
-      xp,
-      completed,
-      quizAttempts,
-      submissions,
-      activity,
-      notes,
-      hp,
-      // null (paused in battle) is exported as "now"
-      hpAt: s.hpAt ?? Date.now(),
-      mp,
-      mpAt,
-      innOffer,
-      chests,
-      restTokens,
-      restDays,
-      gold,
-      items,
-      weak,
-      merchant,
-      purchases,
-      potionAreas,
-      ironWill,
-    },
-    null,
-    2,
+  const nothing =
+    s.xp === 0 && s.gold === 0 && !Object.keys(s.completed).length && !Object.keys(s.activity).length && !Object.values(s.notes).some((n) => n.trim());
+  if (nothing) return 'skipped';
+  const res = writeSnapshot(
+    { reason, version: STORE_VERSION, summary: { name: s.name, level: levelInfo(s.xp).level, quests: countCompleted(s.completed), gold: s.gold } },
+    JSON.stringify(buildSave(s)),
+    keep,
   );
+  return res.ok ? 'ok' : 'failed';
+}
+
+/** Snapshot first, then overwrite. A failed snapshot aborts before anything changes unless `force` is set. */
+function overwrite(reason: SnapshotReason, force: boolean | undefined, run: () => void, keep?: string): SnapStatus {
+  // bank a running timer so its minutes are part of the snapshot
+  useStore.getState().stopTimer();
+  const status = snapshotNow(reason, keep);
+  if (status === 'failed' && !force) throw new SnapshotFailedError();
+  run();
+  return status;
 }

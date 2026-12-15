@@ -15,6 +15,7 @@ function hash(s: string) {
 }
 
 function kindLabel(quest: Quest) {
+  if (quest.boss && quest.checkpoint.type === 'quiz') return `Boss trial · ${quest.checkpoint.rules.draw} questions`;
   if (quest.boss) return quest.tutorial ? 'Guided project + review' : 'Project review';
   return quest.tutorial ? 'Tutorial + trial' : 'Trial';
 }

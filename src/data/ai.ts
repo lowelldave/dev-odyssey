@@ -1,5 +1,7 @@
 import type { Island } from '../types';
-import { boss, ciWorkflow, dockerfile, envExample, file, has, portfolio, project, q, quest, quiz, r } from './helpers';
+import { aiFundamentalsBoss } from './bossPools/aiFundamentals';
+import { llmBoss } from './bossPools/llm';
+import { boss, bossQuiz, ciWorkflow, dockerfile, envExample, file, has, portfolio, project, q, quest, quiz, r } from './helpers';
 
 /** Matches JS or Python dependency manifests. */
 const MANIFEST = /(^|\/)(package\.json|requirements[^/]*\.txt|pyproject\.toml|Pipfile)$/;
@@ -127,26 +129,19 @@ export const AI: Island[] = [
           q('A model predicts “not fraud” for every transaction, and 0.1% of transactions are fraud. What is its recall for fraud?', ['99.9%', '50%', '0.1%', '0%'], 3, 'It never flags a fraudulent case, so true positives are zero and recall is zero, even though accuracy looks excellent.', 'Count how many real fraud cases it catches.'),
         ),
       ),
-      boss(
+      bossQuiz(
         'boss',
-        'Boss: ML Project Notebook',
-        'An end-to-end ML project, documented like a data scientist.',
-        ['A clear notebook that tells a story is a great portfolio piece for AI roles.'],
+        'Boss: The Trial of Models',
+        'Choose, train and judge models without fooling yourself. A 30-question boss battle: answer 23 correctly to win.',
+        [
+          'Know how AI, machine learning and deep learning relate, and which problems each suits.',
+          'Know how data, features and the train and test split shape a model, and how overfitting shows up.',
+          'Know which evaluation metric fits which problem, and why accuracy alone can mislead.',
+          'About half the questions are new and half come from AI, ML & Deep Learning, Data, Features & the Python Toolkit, and Models & Evaluation.',
+        ],
         [r('Kaggle datasets', 'https://www.kaggle.com/datasets')],
-        project(
-          'End-to-End ML Project',
-          'Pick a real dataset, explore and clean it, engineer features, train and compare at least two scikit-learn models, evaluate with appropriate metrics, and expose predictions through a small FastAPI or Streamlit app.',
-          ['Jupyter notebook with EDA', 'Two or more models compared', 'Evaluation metrics', 'requirements.txt', 'Small API or Streamlit demo'],
-          [
-            file('Has a Jupyter notebook', /\.ipynb$/),
-            anyDep('Uses scikit-learn', /scikit-learn|sklearn/),
-            anyDep('Uses pandas', /pandas/),
-            has('Splits train/test', /\.(py|ipynb)$/, /train_test_split|cross_val/),
-            has('Reports evaluation metrics', /\.(py|ipynb)$/, /classification_report|accuracy_score|f1_score|mean_squared_error|roc_auc/),
-            anyDep('Serves predictions (FastAPI/Streamlit/Gradio)', /fastapi|streamlit|gradio|flask/, true),
-            ...portfolio(10).filter((r) => r.kind !== 'homepage'),
-          ],
-        ),
+        'Pick a real dataset, explore and clean it, train and compare at least two scikit-learn models, evaluate them with appropriate metrics and expose predictions through a small FastAPI or Streamlit app. Keep it in a Jupyter notebook with a requirements.txt. A clear notebook that tells a story is a great portfolio piece for AI roles.',
+        aiFundamentalsBoss,
       ),
     ],
   },
@@ -411,24 +406,19 @@ export const AI: Island[] = [
           q('Why can a slightly reworded question sometimes get a noticeably different answer?', ['The model looks up each question in a large stored database of answers', 'The prompt is its only input, so phrasing changes the prediction', 'The API caches replies by word count', 'Reworded questions are always blocked by the provider'], 1, 'LLM output is sensitive to wording, which is why prompts should be tested on varied phrasings.', 'The prompt is everything the model has to go on.'),
         ),
       ),
-      boss(
+      bossQuiz(
         'boss',
-        'Boss: Prompt Lab',
-        'Build a tool to design, run and compare prompts.',
-        ['Shows you treat prompting as engineering — with tests, not vibes.'],
+        'Boss: The Oracle\'s Riddles',
+        'The oracle answers riddles, but only if you can tell what it knows from what it invents. A 30-question boss battle: answer 23 correctly to win.',
+        [
+          'Know how an LLM works: tokens, context windows, sampling and why it can be confidently wrong.',
+          'Know the prompting techniques and when each helps, and how to test a prompt instead of trusting a feeling.',
+          'Know the limits, risks and responsible-use rules: hallucination, prompt injection, privacy and bias.',
+          'About half the questions are new and half come from How LLMs Work, Prompt Engineering, and Capabilities, Limits & Responsible Use.',
+        ],
         [r('Anthropic: Define success criteria', `${ANTHROPIC}/test-and-evaluate/define-success`)],
-        project(
-          'Prompt Playground & Evaluator',
-          'Build a web app that lets you write prompt templates with variables, run them against an LLM API on a set of test cases, and compare outputs side by side with simple scoring.',
-          ['LLM API integration (server-side key)', 'Prompt templates with variables', 'Test-case dataset', 'Side-by-side comparison UI', '.env.example (no keys committed)'],
-          [
-            anyDep('Uses an LLM SDK', /@anthropic-ai\/sdk|anthropic|openai|"ai"|@ai-sdk|langchain|ollama/),
-            has('Defines prompt templates', CODE, /\{\{\s*\w+\s*\}\}|\$\{\w+\}|\.format\(|PromptTemplate/),
-            file('Has test cases / dataset', /(dataset|test[-_]?cases|evals?)[^/]*\.(json|jsonl|csv|ya?ml)$|(^|\/)(datasets?|evals?)\//i),
-            envExample(),
-            ...portfolio(12),
-          ],
-        ),
+        'Build a web app that lets you write prompt templates with variables, run them against an LLM API on a set of test cases and compare the outputs side by side with simple scoring. Keep the API key server-side and commit a .env.example, never the key. It shows you treat prompting as engineering, with tests instead of vibes.',
+        llmBoss,
       ),
     ],
   },

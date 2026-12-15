@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { monstersOf } from '../../data/monsters';
+import { foeOf } from '../../data/monsters';
 import { armBattle } from '../../lib/battleNav';
 import {
   type BattleQuestion,
   type GoldAward,
   HINT_COST,
-  QUIZ_DRAW,
   drawQuestions,
+  hitDamage,
   neededToPass,
   partyStats,
   questKey,
+  questionId,
   quizPasses,
   quizScore,
   weakCountFor,
@@ -81,9 +82,10 @@ export default function BattleQuiz({
   const location = useLocation();
   const key = questKey(island.id, quest.id);
   const pool = checkpoint.questions;
-  const n = Math.min(QUIZ_DRAW, pool.length);
-  const need = neededToPass(n, checkpoint.passPercent);
-  const mons = monstersOf(island.id);
+  const rules = checkpoint.rules;
+  const n = Math.min(rules.draw, pool.length);
+  const need = neededToPass(n, rules.passPercent);
+  const foe = foeOf(island.id, quest);
   const reduced = useReducedMotion();
 
   const startBattle = useStore((s) => s.startBattle);
@@ -138,16 +140,20 @@ export default function BattleQuiz({
   const [freeHints, setFreeHints] = useState<ReadonlySet<string>>(new Set());
   // training: positions (in `drawn`) answered wrongly this session
   const [missed, setMissed] = useState<number[]>([]);
+  // long fights: right or wrong for each question answered so far (drives the progress strip)
+  const [results, setResults] = useState<boolean[]>([]);
   const keepRef = useRef<HTMLButtonElement>(null);
   const askedAt = useRef(0);
   const pendingComplete = useRef<number | null>(null);
   const pendingScore = useRef(0);
   const pendingPerfect = useRef(false);
   const focusRef = useRef<HTMLDivElement>(null);
+  // answers given in this battle: leaving after at least one counts as a flee, leaving before any does not (StrictMode's simulated unmount)
+  const answered = useRef(0);
   const hpMax = party.hp.max;
 
-  const dmgPerHit = n > 0 ? Math.round(100 / n) : 0;
-  const monsterHp = Math.max(0, 100 - correct * dmgPerHit);
+  const dmgPerHit = hitDamage(rules, n);
+  const monsterHp = Math.max(0, rules.monsterHp - correct * dmgPerHit);
   // after a pass the monster is gone, whether it fell to the questions or to the finishing blow
   const monsterShown = phase === 'won' ? 0 : monsterHp;
 
@@ -168,7 +174,10 @@ export default function BattleQuiz({
         pendingComplete.current = null;
         completeQuest(island.id, quest.id, { score: pendingScore.current, perfect: pendingPerfect.current });
       }
-      if (st.battle?.key === key) st.endBattle();
+      if (st.battle?.key === key) {
+        if (answered.current > 0 && st.hp > 0) st.fleeBattle();
+        else st.endBattle();
+      }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
@@ -180,7 +189,9 @@ export default function BattleQuiz({
     if (st.battle) st.endBattle(); // a knocked-out hero from the last attempt wakes up first
     const weakMap = useStore.getState().weak;
     const questions = drawQuestions(pool, n, useStore.getState().lastDraw[key] ?? [], Math.random, {
-      weightOf: (qid) => weakMap[weakKey(key, qid)]?.w ?? 0,
+      // a reused question's weak stats live under its home quest
+      weightOf: (q) => weakMap[weakKey(q.home ?? key, questionId(q.question))]?.w ?? 0,
+      ownShare: rules.ownShare,
       weakCap: training ? n : undefined,
       forceWeak: training,
     });
@@ -205,6 +216,7 @@ export default function BattleQuiz({
     setEtherUsedAt(null);
     setFreeHints(new Set());
     setMissed([]);
+    setResults([]);
     askedAt.current = Date.now();
     setPhase('asking');
     const shielded = !training && !!useStore.getState().battle?.shield;
@@ -215,7 +227,7 @@ export default function BattleQuiz({
         : `Battle started. ${shielded ? 'Auto-shield equipped. ' : ''}Question 1 of ${questions.length}.${weakNote}`,
     );
     window.scrollTo(0, 0);
-  }, [pool, n, key, startBattle, noteDraw, training]);
+  }, [pool, n, key, rules.ownShare, startBattle, noteDraw, training]);
 
   // the battle starts as soon as the page opens
   useEffect(() => {
@@ -224,8 +236,8 @@ export default function BattleQuiz({
 
   const backToLesson = useCallback(() => navigate(lessonPath, { state: { focusCheckpoint: true } }), [navigate, lessonPath]);
   const flee = () => {
-    // nothing is recorded; HP already lost stays lost
-    useStore.getState().endBattle();
+    // no attempt is recorded and HP already lost stays lost, but the flee is counted
+    useStore.getState().fleeBattle();
     backToLesson();
   };
 
@@ -271,6 +283,7 @@ export default function BattleQuiz({
     if (training) {
       if (freeHints.has(hintKey)) return;
       setFreeHints((s) => new Set(s).add(hintKey));
+      useStore.getState().noteFreeHint(island.id);
       sfx('hint');
       setAnnounce(`Hint: ${q.hint}`);
       return;
@@ -279,7 +292,7 @@ export default function BattleQuiz({
       sfx('hint');
       setAnnounce(`Hint: ${q.hint}`);
     }
-  }, [q, phase, hintKey, buyHint, training, freeHints]);
+  }, [q, phase, hintKey, buyHint, training, freeHints, island.id]);
 
   // H opens the hint from anywhere on the page while a question is open
   useEffect(() => {
@@ -373,15 +386,17 @@ export default function BattleQuiz({
     // a double Enter or a click right after "Next" must not answer the new question
     if (phase !== 'asking' || picked !== null || !q || fleeAsk || Date.now() - askedAt.current < 350) return;
     setPicked(choice);
+    answered.current += 1;
     const right = choice === q.answer;
     const total = idx + 1;
+    setResults((rs) => [...rs, right]);
     // every answer feeds the weak-spot stats, in battle and in training; a hint means it was not recalled unaided
-    recordAnswer(key, q.qid, right, hintBought);
+    recordAnswer(q.home ?? key, q.qid, right, hintBought);
     if (right) {
       sfx('hit');
       setCorrect((c) => c + 1);
       setFx({ id: Date.now(), kind: 'hit', amount: dmgPerHit });
-      setAnnounce(`Question ${total} of ${n}. Correct! ${mons.minion.name} HP ${Math.max(0, 100 - (correct + 1) * dmgPerHit)} of 100.`);
+      setAnnounce(`Question ${total} of ${n}. Correct! ${foe.name} HP ${Math.max(0, rules.monsterHp - (correct + 1) * dmgPerHit)} of ${rules.monsterHp}.`);
       setPhase('resolved');
       return;
     }
@@ -395,7 +410,7 @@ export default function BattleQuiz({
       setPhase('resolved');
       return;
     }
-    const res = takeHit();
+    const res = takeHit(rules.damage);
     if (res.deflected) {
       // the auto-shield absorbs the hit: no damage and no HP flash, but the answer still counts as wrong
       sfx('deflect');
@@ -433,7 +448,7 @@ export default function BattleQuiz({
     }
     // all answered and still standing
     const score = quizScore(correct, drawn.length);
-    const passed = quizPasses(correct, drawn.length, checkpoint.passPercent);
+    const passed = quizPasses(correct, drawn.length, rules.passPercent);
     if (training) {
       // practice only: no attempt, XP or gold is recorded, but it counts as study for the streak
       finishTraining();
@@ -449,7 +464,7 @@ export default function BattleQuiz({
     if (!passed) {
       sfx('error');
       setPhase('failed');
-      setAnnounce(`The ${mons.minion.name} still stands. ${correct} of ${drawn.length} correct.`);
+      setAnnounce(`The ${foe.name} still stands. ${correct} of ${drawn.length} correct.`);
       return;
     }
     if (monsterHp > 0) {
@@ -458,7 +473,7 @@ export default function BattleQuiz({
     }
     setPhase('won');
     setPracticeWin(alreadyDone);
-    setAnnounce(`${monsterHp > 0 ? 'Finishing blow! ' : ''}${mons.minion.name} defeated. ${correct} of ${drawn.length} correct.`);
+    setAnnounce(`${monsterHp > 0 ? 'Finishing blow! ' : ''}${foe.name} defeated. ${correct} of ${drawn.length} correct.`);
     // first clear: the victory screen plays the fanfare; practice runs get a chime
     if (alreadyDone) sfx('confirm');
     pendingScore.current = score;
@@ -487,8 +502,21 @@ export default function BattleQuiz({
     const id = window.setTimeout(() => setDefeatOpen(true), reduced ? 0 : 1100);
     return () => window.clearTimeout(id);
   }, [phase, reduced]);
-  const backdrop = island.region;
-  const monsterCol = shade(island.color, -0.2);
+  // a long fight that has started warns before a refresh or a closed tab (the battle would be abandoned)
+  const inProgress = rules.long && !training && results.length > 0 && (phase === 'asking' || phase === 'resolved');
+  useEffect(() => {
+    if (!inProgress) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [inProgress]);
+  // a long fight on a phone: keep each new question in view after "Next question" (the answers take focus without scrolling)
+  useEffect(() => {
+    if (!rules.long || idx === 0) return;
+    document.querySelector('.battle-q')?.scrollIntoView({ block: 'nearest' });
+  }, [rules.long, idx]);
+  const backdrop = foe.boss ? 'lair' : island.region;
+  const monsterCol = shade(island.color, foe.boss ? -0.5 : -0.2);
 
   const menuItems: CommandItem[] = useMemo(() => {
     if (!q) return [];
@@ -506,7 +534,7 @@ export default function BattleQuiz({
   const fighting = phase === 'asking' || phase === 'resolved';
   const weakLeft = training ? weakCountFor(weak, key, quest) : 0;
   return (
-    <div className={`battle ${training ? 'is-training' : ''}`}>
+    <div className={`battle ${training ? 'is-training' : ''} ${rules.long ? 'is-long' : ''}`}>
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>
@@ -544,9 +572,9 @@ export default function BattleQuiz({
           {/* attack animations live on inner groups (keyed by the effect so each one replays): a CSS transform on the
               outer group would replace its SVG translate. Right answer: the hero lunges and the monster recoils.
               Wrong answer: the monster lunges and the hero recoils. */}
-          <g transform="translate(236 138) scale(3)" className={monsterShown <= 0 ? 'monster-fallen' : ''}>
+          <g transform={`translate(236 138) scale(${foe.boss ? 1.6 : 3})`} className={monsterShown <= 0 ? 'monster-fallen' : ''}>
             <g key={`m-${fx?.id ?? 0}`} className={fx?.kind === 'hurt' || fx?.kind === 'deflect' || fx?.kind === 'miss' ? 'anim-monster-attack' : fx?.kind === 'hit' || fx?.kind === 'finish' ? 'anim-monster-recoil' : ''}>
-              <Monster family={mons.minion.family} c={monsterCol} name={mons.minion.name} x={0} y={0} />
+              <Monster family={foe.family} c={monsterCol} boss={foe.boss} name={foe.name} x={0} y={0} />
             </g>
           </g>
           {shieldUp && !heroKo && <ShieldAura x={62} y={100} />}
@@ -641,17 +669,31 @@ export default function BattleQuiz({
           )}
         </div>
         <div className="plate">
-          <strong>{mons.minion.name}</strong>
-          <StatBar kind="monster" title="HP" value={monsterShown} max={100} showValue />
+          <strong>{foe.name}</strong>
+          <StatBar kind="monster" title="HP" value={monsterShown} max={rules.monsterHp} showValue />
         </div>
       </div>
 
       {(phase === 'asking' || phase === 'resolved') && q && (
         <section className="battle-q" aria-label={`Question ${idx + 1} of ${total}`}>
+          {rules.long && (
+            <div className="boss-strip" aria-hidden="true">
+              {Array.from({ length: total }, (_, i) => (
+                <span key={i} className={`seg ${i < results.length ? (results[i] ? 'is-right' : 'is-wrong') : i === idx ? 'is-now' : ''}`} />
+              ))}
+            </div>
+          )}
           <p className="eyebrow">
-            Question {idx + 1} of {total} · {need} correct to win
+            {rules.long
+              ? `Question ${idx + 1} of ${total} · ${correct} correct · ${need} to win`
+              : `Question ${idx + 1} of ${total} · ${need} correct to win`}
             {q.weak && <span className="tag tag-weak">Weak spot</span>}
           </p>
+          {rules.long && correct + (total - results.length) < need && (
+            <p className="boss-warn" role="status">
+              You can&apos;t reach {need} any more. Fight on for practice, or flee.
+            </p>
+          )}
           <h3 className="battle-question"><InlineText text={q.question} /></h3>
           <CommandMenu
             key={`${idx}-${q.poolIndex}`}
@@ -730,20 +772,20 @@ export default function BattleQuiz({
             <div ref={focusRef} className={`resolve ${picked === q.answer ? 'is-right' : 'is-wrong'}`}>
               {picked === q.answer ? (
                 <p>
-                  <strong>Correct!</strong> The {mons.minion.name} takes {dmgPerHit} damage.
+                  <strong>Correct!</strong> The {foe.name} takes {dmgPerHit} damage.
                 </p>
               ) : training ? (
                 <p>
-                  <strong>The {mons.minion.name} strikes! Training: no damage.</strong> The answer was: {q.options[q.answer]}
+                  <strong>The {foe.name} strikes! Training: no damage.</strong> The answer was: {q.options[q.answer]}
                 </p>
               ) : deflected && lastMiss === 0 ? (
                 <p>
-                  <strong>The {mons.minion.name} strikes, but your auto-shield deflects it! 0 damage.</strong> The answer was: {q.options[q.answer]}
+                  <strong>The {foe.name} strikes, but your auto-shield deflects it! 0 damage.</strong> The answer was: {q.options[q.answer]}
                 </p>
               ) : (
                 <p>
                   <strong>
-                    The {mons.minion.name} strikes! −{lastMiss} HP.
+                    The {foe.name} strikes! −{lastMiss} HP.
                   </strong>{' '}
                   The answer was: {q.options[q.answer]}
                 </p>
@@ -764,15 +806,16 @@ export default function BattleQuiz({
         </p>
       )}
       {phase === 'defeated' && defeatOpen && (
-        <DefeatModal monsterName={mons.minion.name} correct={correct} answered={idx + 1} total={drawn.length} innIslandId={innOffer?.islandId} onWake={closeDefeat} />
+        <DefeatModal monsterName={foe.name} boss={foe.boss} maxDamage={rules.damage.max} correct={correct} answered={idx + 1} total={drawn.length} innIslandId={innOffer?.islandId} onWake={closeDefeat} />
       )}
 
       {phase === 'failed' && (
         <div ref={focusRef} className="result fail" role="status">
           <strong>
-            The {mons.minion.name} still stands. {correct}/{total} correct ({finishScore}%), you needed {need}
+            The {foe.name} still stands. {correct}/{total} correct ({finishScore}%), you needed {need}
+            {foe.boss && '.'}
           </strong>
-          <p>Review the lesson, then begin again with a fresh set of questions.</p>
+          <p>{foe.boss ? 'Review your weak spots, then return for a fresh draw.' : 'Review the lesson, then begin again with a fresh set of questions.'}</p>
           <div className="btn-row">
             <button className="btn btn-primary" onClick={backToLesson} data-sfx="back">
               Return to the lesson
@@ -787,7 +830,7 @@ export default function BattleQuiz({
             🎯 Training complete: {correct}/{total} ({finishScore}%).
           </strong>
           <p className="muted small">
-            That would {quizPasses(correct, total, checkpoint.passPercent) ? 'pass' : 'not yet pass'} the trial ({need} needed).
+            That would {quizPasses(correct, total, rules.passPercent) ? (foe.boss ? 'beat' : 'pass') : foe.boss ? 'not yet beat' : 'not yet pass'} the {foe.boss ? 'boss' : 'trial'} ({need} needed).
           </p>
           <p>Weak spots left in this quest: {weakLeft}</p>
           {missed.length > 0 && (
@@ -795,7 +838,7 @@ export default function BattleQuiz({
               <p>You missed:</p>
               <ul>
                 {missed.map((i) => (
-                  <li key={drawn[i].qid}>
+                  <li key={drawn[i].poolIndex}>
                     <InlineText text={drawn[i].question} /> <strong>{drawn[i].options[drawn[i].answer]}</strong>
                   </li>
                 ))}
@@ -823,7 +866,7 @@ export default function BattleQuiz({
       {phase === 'won' && (
         <div className="result pass" role="status">
           <strong>
-            ⚔️ Trial won! {correct}/{total} correct ({finishScore}%)
+            {foe.boss ? `🐉 ${foe.name} defeated!` : '⚔️ Trial won!'} {correct}/{total} correct ({finishScore}%)
           </strong>
           <div className="btn-row">
             <Link className="btn btn-primary" to={next.href} data-sfx="confirm">

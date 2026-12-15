@@ -1,6 +1,6 @@
 import { ISLANDS, ISLAND_MAP } from '../data';
 import type { QuizAttempt, Submission } from '../store';
-import { type Completed, countCompleted, isIslandComplete, streak } from './game';
+import { type Completed, countCompleted, isIslandComplete, questKey, streak } from './game';
 
 export interface Badge {
   id: string;
@@ -32,6 +32,8 @@ export function computeBadges({ completed, quizAttempts, submissions, activity, 
   const minutes = Object.values(activity).reduce((a, b) => a + b, 0);
   const passedQuizzes = new Set(quizAttempts.filter((a) => a.passed).map((a) => a.key)).size;
   const passedProjects = new Set(submissions.filter((x) => x.passed).map((x) => x.key)).size;
+  // any cleared boss counts, whether it was a project review or a quiz battle
+  const bossDown = ISLANDS.some((i) => i.quests.some((q) => q.boss && completed[questKey(i.id, q.id)]));
   const islandsDone = ISLANDS.filter((i) => isIslandComplete(completed, i)).length;
   const coreTotal = ISLANDS.filter((i) => i.region === 'core').length;
 
@@ -43,7 +45,7 @@ export function computeBadges({ completed, quizAttempts, submissions, activity, 
   add('first-island', '🗺️', 'Explorer', 'Clear your first area.', islandsDone >= 1);
   add('perfect', '🎯', 'Critical Hit', 'Score 100% on a quiz.', quizAttempts.some((a) => a.score === 100));
   add('quizmaster', '🧠', 'Sage of Trials', 'Pass 25 quizzes.', passedQuizzes >= 25);
-  add('shipwright', '⚔️', 'First Boss Down', 'Pass your first project review.', passedProjects >= 1);
+  add('shipwright', '⚔️', 'First Boss Down', 'Defeat your first boss.', bossDown || passedProjects >= 1);
   add('first-purchase', '🛍️', 'First Purchase', 'Buy any item from a shop.', (purchases ?? 0) > 0);
   add('iron-will', '💪', 'Iron Will', 'Purify an area without drinking a potion in any of its battles.', Object.keys(ironWill ?? {}).some((id) => ISLAND_MAP[id]));
   add('portfolio', '💼', 'Guild Master', 'Pass 5 portfolio projects.', passedProjects >= 5);

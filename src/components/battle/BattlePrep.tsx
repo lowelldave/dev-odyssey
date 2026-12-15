@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { monstersOf } from '../../data/monsters';
+import { foeOf } from '../../data/monsters';
 import { armBattle } from '../../lib/battleNav';
-import { HINT_COST, ITEMS, QUIZ_DRAW, neededToPass, partyStats, questKey, safeMisses, weakCountFor } from '../../lib/game';
+import { HINT_COST, HP_REVIVE, ITEMS, neededToPass, partyStats, questKey, safeMisses, weakCountFor } from '../../lib/game';
 import { sfx } from '../../lib/sound';
 import { useNow } from '../../lib/useNow';
 import { useStore } from '../../store';
@@ -17,9 +17,11 @@ import StatBar from '../ui/StatBar';
 export default function BattlePrep({ island, quest, checkpoint }: { island: Island; quest: Quest; checkpoint: QuizCheckpoint }) {
   const key = questKey(island.id, quest.id);
   const pool = checkpoint.questions;
-  const n = Math.min(QUIZ_DRAW, pool.length);
-  const need = neededToPass(n, checkpoint.passPercent);
-  const mons = monstersOf(island.id);
+  const rules = checkpoint.rules;
+  const n = Math.min(rules.draw, pool.length);
+  const need = neededToPass(n, rules.passPercent);
+  const foe = foeOf(island.id, quest);
+  const { min: dmgMin, max: dmgMax } = rules.damage;
   const navigate = useNavigate();
 
   const alreadyDone = useStore((s) => !!s.completed[key]);
@@ -34,9 +36,11 @@ export default function BattlePrep({ island, quest, checkpoint }: { island: Isla
   const weakCount = weakCountFor(weak, key, quest);
   const now = useNow(1000);
   const party = partyStats({ hp, hpAt, mp, mpAt, xp }, now);
-  const afford = safeMisses(party.hp.value);
+  const afford = safeMisses(party.hp.value, dmgMax);
   const ownsAny = items.potion + items.ether + items.shield + items.tent > 0;
   const needsRest = party.hp.value < party.hp.max || party.mp.value < party.mp.max;
+  // a long fight needs a full kit: warn when HP is not full or no potion is left
+  const underPrepared = rules.long && (party.hp.value < party.hp.max || items.potion === 0);
 
   const begin = (mode: 'battle' | 'training' = 'battle') => {
     sfx('confirm');
@@ -46,21 +50,28 @@ export default function BattlePrep({ island, quest, checkpoint }: { island: Isla
   return (
     <div className="battle">
       <div className="battle-intro">
-        <svg viewBox="0 0 120 80" className="monster-preview" role="img" aria-label={mons.minion.name}>
-          <g transform="translate(60 70) scale(1.7)">
-            <Monster family={mons.minion.family} c={shade(island.color, -0.2)} name={mons.minion.name} x={0} y={0} />
+        <svg viewBox="0 0 120 80" className="monster-preview" role="img" aria-label={foe.name}>
+          <g transform={`translate(60 70) scale(${foe.boss ? 1 : 1.7})`}>
+            <Monster family={foe.family} c={shade(island.color, foe.boss ? -0.5 : -0.2)} boss={foe.boss} name={foe.name} x={0} y={0} />
           </g>
         </svg>
         <div>
-          <p className="eyebrow">{mons.minion.name} blocks the way</p>
+          <p className="eyebrow">{foe.boss ? `${foe.name} guards this area` : `${foe.name} blocks the way`}</p>
           <p>
-            {n} question{n === 1 ? '' : 's'} drawn from a pool of {pool.length} · {need} correct to win.
-            {n < QUIZ_DRAW && ' This trial is still growing, so it asks fewer questions.'}
+            {rules.ownShare < 1
+              ? `${n} questions: about half new, half from this area's quests · ${need} correct to win · each miss costs ${dmgMin}–${dmgMax} HP.`
+              : `${n} question${n === 1 ? '' : 's'} drawn from a pool of ${pool.length} · ${need} correct to win.`}
+            {n < rules.draw && ' This trial is still growing, so it asks fewer questions.'}
             {weakCount > 0 && ` · ${weakCount} weak spot${weakCount === 1 ? '' : 's'}`}
             {alreadyDone && ' You already won this one. Replays cost HP and pay nothing. Training is free and leads with your weak spots.'}
           </p>
         </div>
       </div>
+      {underPrepared && (
+        <p className="afford is-warn" role="note">
+          Boss fights are long. Rest to full HP and bring potions and a shield. A knockout wakes you at {HP_REVIVE} HP.
+        </p>
+      )}
       <div className="battle-vitals">
         <StatBar kind="hp" title="HP" value={party.hp.value} max={party.hp.max} wounded={party.hp.state === 'wounded'} ko={party.hp.state === 'ko'} />
         <StatBar kind="mp" title="MP" value={party.mp.value} max={party.mp.max} status={`Hints cost ${HINT_COST} MP`} />
