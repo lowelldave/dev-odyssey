@@ -1,4 +1,5 @@
 import { useStore } from '../store';
+import { scheduleCut, scheduleSwing, type SlashDir, type SlashWeight } from './slashsynth';
 
 /**
  * Tiny RPG-style sound effects synthesised with the Web Audio API.
@@ -210,6 +211,106 @@ const SOUNDS: Record<Sfx, () => void> = {
       })),
     ),
 };
+
+/* ------------------------------------------------------------------ */
+/* Battle effects (src/components/battle/fx). Approved in the animation preview. */
+/* ------------------------------------------------------------------ */
+
+/** the sounds the battle effects ask for. hit, hurt, deflect and potion are the same sounds as the Sfx entries above. */
+export type BattleSound =
+  | 'hit'
+  | 'hurt'
+  | 'deflect'
+  | 'potion'
+  | 'swing'
+  | 'cut'
+  | 'swish'
+  | 'enemyCrit'
+  | 'charge'
+  | 'shieldUp'
+  | 'finish'
+  | 'introSting'
+  | 'introStingBoss';
+
+/** extra detail for the sword sounds: which way it cuts, how heavy, and (swing and swish) how long the swing lasts in seconds */
+export interface BattleSoundOpts {
+  dir?: SlashDir;
+  weight?: SlashWeight;
+  len?: number;
+}
+
+const BATTLE_NOTES: Partial<Record<BattleSound, Note[]>> = {
+  // a heavy falling growl
+  enemyCrit: [
+    { freq: 240, dur: 0.5, vol: 0.18, type: 'sawtooth', to: 55 },
+    { freq: 120, dur: 0.45, vol: 0.14, type: 'square', to: 42 },
+    { freq: 360, at: 0.04, dur: 0.3, vol: 0.07, type: 'sawtooth', to: 90 },
+  ],
+  // a soft rising hum, once
+  charge: [
+    { freq: 110, dur: 0.7, vol: 0.1, type: 'sine', to: 330 },
+    { freq: 220, at: 0.05, dur: 0.65, vol: 0.05, type: 'triangle', to: 660 },
+  ],
+  // three quick rising clicks (the third lands on the lock)
+  shieldUp: [
+    { freq: 880, dur: 0.04, vol: 0.08, type: 'square' },
+    { freq: 1100, at: 0.06, dur: 0.04, vol: 0.08, type: 'square' },
+    { freq: 1480, at: 0.12, dur: 0.07, vol: 0.1, type: 'square' },
+  ],
+  // the finishing chord (the slash before it and the silence are in the timeline)
+  finish: [
+    { freq: 523, dur: 1.0, vol: 0.1, type: 'sine' },
+    { freq: 659, dur: 1.0, vol: 0.08, type: 'sine' },
+    { freq: 784, dur: 1.0, vol: 0.08, type: 'triangle' },
+    { freq: 1047, dur: 1.1, vol: 0.07, type: 'sine' },
+  ],
+  // intro sting, lands with VS: a low thump, a bright clang and a short rising chord
+  introSting: [
+    { freq: 130, dur: 0.24, vol: 0.26, type: 'sine', to: 48 },
+    { freq: 880, dur: 0.07, vol: 0.09, type: 'square', to: 760 },
+    { freq: 1760, at: 0.01, dur: 0.4, vol: 0.06, type: 'sine' },
+    { freq: 2430, at: 0.01, dur: 0.22, vol: 0.035, type: 'sine' },
+    { freq: 392, at: 0.06, dur: 0.42, vol: 0.07, type: 'triangle' },
+    { freq: 523, at: 0.06, dur: 0.42, vol: 0.07, type: 'triangle' },
+    { freq: 659, at: 0.06, dur: 0.46, vol: 0.06, type: 'triangle' },
+  ],
+  // the boss version: deeper, longer, a dissonant brass fall and a big clang
+  introStingBoss: [
+    { freq: 90, dur: 0.5, vol: 0.32, type: 'sine', to: 34 },
+    { freq: 60, at: 0.02, dur: 0.6, vol: 0.18, type: 'sawtooth', to: 30 },
+    { freq: 784, dur: 0.1, vol: 0.1, type: 'square', to: 600 },
+    { freq: 1175, at: 0.01, dur: 0.8, vol: 0.06, type: 'sine' },
+    { freq: 3240, at: 0.01, dur: 0.4, vol: 0.035, type: 'sine' },
+    { freq: 196, at: 0.05, dur: 0.75, vol: 0.075, type: 'sawtooth', to: 165 },
+    { freq: 233, at: 0.05, dur: 0.75, vol: 0.06, type: 'sawtooth', to: 196 },
+    { freq: 311, at: 0.05, dur: 0.75, vol: 0.05, type: 'sawtooth', to: 262 },
+  ],
+};
+
+/**
+ * One battle sound. Respects the sound setting like every other sound. The hero's sword uses voice A (whoosh on the swing,
+ * crisp cut with a metallic ring on the impact). Never throws.
+ */
+export function battleSfx(name: BattleSound, opts?: BattleSoundOpts): void {
+  try {
+    if (!useStore.getState().sound) return;
+    if (name === 'hit' || name === 'hurt' || name === 'deflect' || name === 'potion') {
+      SOUNDS[name]();
+      return;
+    }
+    const ac = audio();
+    if (!ac || !master) return;
+    const t = ac.currentTime + 0.005;
+    const dir = opts?.dir ?? 'down';
+    const weight = opts?.weight ?? 'light';
+    if (name === 'swing') scheduleSwing(ac, master, t, { variant: 'A', dir, weight, len: opts?.len ?? 0.13 });
+    else if (name === 'cut') scheduleCut(ac, master, t, { variant: 'A', dir, weight });
+    else if (name === 'swish') scheduleSwing(ac, master, t, { variant: 'A', dir, weight: 'heavy', len: opts?.len ?? 0.25 });
+    else if (BATTLE_NOTES[name]) play(BATTLE_NOTES[name]!);
+  } catch {
+    /* audio is a nicety; never let it break the app */
+  }
+}
 
 let lastText = 0;
 

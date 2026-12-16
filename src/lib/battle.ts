@@ -25,10 +25,12 @@ export interface BattleRules {
   ownShare: number;
   /** long fight: progress strip, compact phone layout, warning before a refresh */
   long: boolean;
+  /** questions on which the monster visibly charges; a miss there deals the top of the damage range */
+  charges: number;
 }
 
-export const REGULAR_BATTLE: BattleRules = { draw: 10, monsterHp: 100, damage: { min: 10, max: 20 }, passPercent: 75, poolTarget: 20, ownShare: 1, long: false };
-export const BOSS_BATTLE: BattleRules = { draw: 30, monsterHp: 300, damage: { min: 15, max: 25 }, passPercent: 75, poolTarget: 30, ownShare: 0.5, long: true };
+export const REGULAR_BATTLE: BattleRules = { draw: 10, monsterHp: 100, damage: { min: 10, max: 20 }, passPercent: 75, poolTarget: 20, ownShare: 1, long: false, charges: 1 };
+export const BOSS_BATTLE: BattleRules = { draw: 30, monsterHp: 300, damage: { min: 15, max: 25 }, passPercent: 75, poolTarget: 30, ownShare: 0.5, long: true, charges: 3 };
 
 export const maxMp = (level: number) => 100 + 10 * Math.floor(level / 10);
 
@@ -70,3 +72,38 @@ export const safeMisses = (hp: number, maxDamage: number) => Math.max(0, Math.ce
 export const hitDamage = (rules: BattleRules, n: number) => (n > 0 ? Math.round(rules.monsterHp / n) : 0);
 
 export const rollInn = (rng: () => number = Math.random) => rng() < INN_CHANCE;
+
+/** Correct unaided answers in a row that make an answer critical. */
+export const COMBO_LENGTH = 3;
+
+/**
+ * Is a correct answer a hero critical? `combo` counts the unaided correct answers in a row INCLUDING this one.
+ * A weak-spot question answered without a hint is critical whatever the combo. A hinted answer never is.
+ */
+export const isHeroCrit = (combo: number, weak: boolean, hinted: boolean) => !hinted && (weak || combo >= COMBO_LENGTH);
+
+/**
+ * Monster HP after `correct` right answers, `crits` of them critical (worth double). Never shows a win that has not
+ * been earned: below the pass mark it keeps one hit per answer still needed, and from the pass mark on it clings to
+ * 1 HP, so the finishing blow plays on every win. 8 of 10 with 2 crits, or 23 of 30 with 7, add up to exactly full HP.
+ */
+export function monsterHpLeft(rules: BattleRules, n: number, need: number, correct: number, crits: number) {
+  if (correct <= 0) return rules.monsterHp;
+  const d = hitDamage(rules, n);
+  return Math.max(1, d * (need - correct), rules.monsterHp - d * (correct + crits));
+}
+
+/**
+ * The questions (0-based) on which the monster charges: one per equal block of the draw, never the first question,
+ * and none for a draw under 5 questions. Blocks are at least 2 questions wide.
+ */
+export function chargeTurns(n: number, count: number, rng: () => number = Math.random): number[] {
+  if (n < 5 || count <= 0) return [];
+  const blocks = Math.min(count, Math.floor(n / 2));
+  const size = Math.floor(n / blocks);
+  return Array.from({ length: blocks }, (_, b) => {
+    const lo = Math.max(1, b * size);
+    const hi = b === blocks - 1 ? n - 1 : (b + 1) * size - 1;
+    return lo + Math.floor(rng() * (hi - lo + 1));
+  });
+}

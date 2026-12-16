@@ -5,9 +5,13 @@ import { armBattle } from '../../lib/battleNav';
 import {
   type BattleQuestion,
   type GoldAward,
+  COMBO_LENGTH,
   HINT_COST,
+  chargeTurns,
   drawQuestions,
   hitDamage,
+  isHeroCrit,
+  monsterHpLeft,
   neededToPass,
   partyStats,
   questKey,
@@ -22,36 +26,23 @@ import { sfx } from '../../lib/sound';
 import { useNow } from '../../lib/useNow';
 import { mpNow, useStore } from '../../store';
 import type { Island, Quest, QuizCheckpoint } from '../../types';
-import {
-  BattleBackdrop,
-  DamageNumber,
-  GoldCoinIcon,
-  HealSparkle,
-  HeroDefeated,
-  HintButtonFace,
-  HintCard,
-  HitFlash,
-  PotionIcon,
-  ShieldAura,
-  ShieldDeflectFx,
-  ShieldIcon,
-  SlashFx,
-} from '../art';
-import { shade } from '../art/util';
-import { Monster } from '../AreaScene';
+import { GoldCoinIcon, HintButtonFace, HintCard, PotionIcon, ShieldIcon } from '../art';
 import { InnPrompt } from '../Celebration';
-import { Hero } from '../Overworld';
 import CommandMenu, { type CommandItem } from '../ui/CommandMenu';
 import DefeatModal from './DefeatModal';
 import InlineText from '../ui/InlineText';
 import StatBar from '../ui/StatBar';
+import BattleStage from './BattleStage';
+import { type BarsApi, type BattleFxApi, type EffectId, type PlayOpts, useBattleFx } from './useBattleFx';
 
 type Phase = 'loading' | 'asking' | 'resolved' | 'defeated' | 'failed' | 'won' | 'trained';
 
-interface Fx {
+type Part = 'hero' | 'monster' | 'mp';
+/** A bar held back while an effect plays: `t` is the figure (right at 0 ms), `b` the bar (moves on the impact frame). */
+interface Held {
+  t: number;
+  b: number;
   id: number;
-  kind: 'hit' | 'hurt' | 'finish' | 'deflect' | 'heal' | 'mana' | 'miss';
-  amount?: number;
 }
 
 const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -116,13 +107,18 @@ export default function BattleQuiz({
   const mpValue = mpNow({ mp, mpAt: mpAtV, xp }, now).value;
 
   const [phase, setPhase] = useState<Phase>('loading');
+  // a passed training run: the monster falls to the finishing blow like in any win
+  const [trainedPassed, setTrainedPassed] = useState(false);
   const [drawn, setDrawn] = useState<BattleQuestion[]>([]);
   const [idx, setIdx] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [correct, setCorrect] = useState(0);
   const [lastMiss, setLastMiss] = useState(0);
+  // the last wrong answer was an enemy critical (a charged question)
+  const [lastMissCrit, setLastMissCrit] = useState(false);
+  // the last correct answer: hero critical, weak-spot critical, charge broken, damage shown
+  const [lastHit, setLastHit] = useState({ crit: false, weakCrit: false, broken: false, shown: 0 });
   const [hitsKey, setHitsKey] = useState(0);
-  const [fx, setFx] = useState<Fx | null>(null);
   const [announce, setAnnounce] = useState('');
   const [finishScore, setFinishScore] = useState(0);
   // a practice win (quest already cleared) has no victory screen, so its Inn offer is shown on the win panel
@@ -142,6 +138,12 @@ export default function BattleQuiz({
   const [missed, setMissed] = useState<number[]>([]);
   // long fights: right or wrong for each question answered so far (drives the progress strip)
   const [results, setResults] = useState<boolean[]>([]);
+  // unaided correct answers in a row (0 to COMBO_LENGTH - 1; it resets when a critical lands)
+  const [combo, setCombo] = useState(0);
+  // hero criticals landed, which make the monster bar drop double
+  const [crits, setCrits] = useState(0);
+  // the questions (0-based) the monster charges on; always empty in training, where nothing is at stake
+  const [chargedAt, setChargedAt] = useState<number[]>([]);
   const keepRef = useRef<HTMLButtonElement>(null);
   const askedAt = useRef(0);
   const pendingComplete = useRef<number | null>(null);
@@ -153,16 +155,100 @@ export default function BattleQuiz({
   const hpMax = party.hp.max;
 
   const dmgPerHit = hitDamage(rules, n);
-  const monsterHp = Math.max(0, rules.monsterHp - correct * dmgPerHit);
-  // after a pass the monster is gone, whether it fell to the questions or to the finishing blow
-  const monsterShown = phase === 'won' ? 0 : monsterHp;
+  const monsterHp = monsterHpLeft(rules, n, need, correct, crits);
+  // after a pass the monster is gone: the finishing blow plays on every win, so the bar is never empty before it
+  const monsterShown = phase === 'won' || (phase === 'trained' && trainedPassed) ? 0 : monsterHp;
+  const charged = chargedAt.includes(idx);
+  const chargeText = `Charging! A miss here hits for ${rules.damage.max}.`;
 
-  // one-shot effects are removed after a second, which also covers reduced motion (no animation, no leftovers)
+  /* ---------- effects ----------
+     Saved state (HP, the shield, the clear) changes the instant an answer is given. What the player SEES lags behind: while an
+     effect plays, a bar is "held" at its old fill and the effect moves it on the impact frame (BarsApi). A hold ends when the
+     effect ends, is skipped or is cut, and the bar then follows the saved state again, so nothing depends on an animation finishing. */
+  const [held, setHeld] = useState<Partial<Record<Part, Held>>>({});
+  const heldRef = useRef(held);
+  const holdSeq = useRef(0);
+  // the shield ring stays up until the block lands (id of the effect that holds it)
+  const [shieldHold, setShieldHold] = useState<number | null>(null);
+  // the Firewall has been deployed, so the resting ring may show
+  const [deployed, setDeployed] = useState(false);
+  // set on the first answer of a question so several clicks in one tick count once
+  const resolving = useRef(false);
+  const [introing, setIntroing] = useState(true);
+  const [introKey, setIntroKey] = useState(0);
+  const [introWaited, setIntroWaited] = useState(false);
+  const introStarted = useRef(0);
+  const mounted = useRef(false);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const fxApi = useRef<BattleFxApi | null>(null);
+  const live = { hero: party.hp.value, monster: monsterShown, mp: party.mp.value };
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const maxRef = useRef({ hero: hpMax, monster: rules.monsterHp, mp: party.mp.max });
+  maxRef.current = { hero: hpMax, monster: rules.monsterHp, mp: party.mp.max };
+  /** the fill the player sees right now */
+  const shown = (p: Part) => heldRef.current[p]?.b ?? liveRef.current[p];
+  const patchHeld = (fn: (h: Partial<Record<Part, Held>>) => Partial<Record<Part, Held>>) => {
+    heldRef.current = fn(heldRef.current);
+    setHeld(heldRef.current);
+  };
+  const bars = useMemo<BarsApi>(
+    () => ({
+      value: (p) => heldRef.current[p]?.b ?? liveRef.current[p],
+      max: (p) => maxRef.current[p],
+      setText: (p, v) => patchHeld((h) => (h[p] ? { ...h, [p]: { ...h[p], t: v } } : h)),
+      setBar: (p, v, flash) => {
+        patchHeld((h) => (h[p] ? { ...h, [p]: { ...h[p], b: v } } : h));
+        if (flash && p === 'hero') setHitsKey((k) => k + 1);
+      },
+    }),
+    // refs only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const fx = useBattleFx({
+    family: foe.family,
+    boss: foe.boss,
+    color: island.color,
+    bars,
+    shield: shieldHold !== null || (shieldUp && deployed && phase !== 'defeated'),
+    idle: true,
+  });
+  fxApi.current = fx;
   useEffect(() => {
-    if (!fx) return;
-    const id = window.setTimeout(() => setFx(null), 1000);
-    return () => window.clearTimeout(id);
-  }, [fx]);
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /** Hold the bars at `from` showing `text`, play the effect, and let go when it ends however it ends. */
+  const runFx = (id: EffectId, opts: PlayOpts, holds: Partial<Record<Part, { from: number; text: number }>>, holdShield = false): Promise<void> => {
+    const seq = ++holdSeq.current;
+    patchHeld((h) => {
+      const next = { ...h };
+      for (const p of Object.keys(holds) as Part[]) {
+        const x = holds[p];
+        if (x) next[p] = { t: x.text, b: x.from, id: seq };
+      }
+      return next;
+    });
+    setShieldHold(holdShield ? seq : null);
+    const play = fxApi.current?.play(id, opts) ?? Promise.resolve();
+    return play.catch(() => undefined).then(() => {
+      if (!mounted.current) return;
+      patchHeld((h) => {
+        const next = { ...h };
+        for (const p of Object.keys(next) as Part[]) if (next[p]?.id === seq) delete next[p];
+        return next;
+      });
+      setShieldHold((v) => (v === seq ? null : v));
+    });
+  };
+  /** the engine is silent under reduced motion, so the old cue plays instead */
+  const cue = (name: 'hit' | 'hurt' | 'deflect' | 'potion') => {
+    if (reduced && fxApi.current?.status === 'ready') sfx(name);
+  };
 
   // leaving the page mid-battle: close it without recording anything (HP already lost stays lost);
   // a delayed victory is flushed so the clear is never lost
@@ -209,7 +295,12 @@ export default function BattleQuiz({
     setPicked(null);
     setCorrect(0);
     setLastMiss(0);
-    setFx(null);
+    // a fresh battle on a fresh stage (the page is keyed per battle): intro first, then the shield deploys
+    resolving.current = false;
+    setTrainedPassed(false);
+    setIntroing(true);
+    setIntroKey((k) => k + 1);
+    setDeployed(false);
     setPotionUsedAt(null);
     setDeflected(false);
     setGoldWon(null);
@@ -217,6 +308,9 @@ export default function BattleQuiz({
     setFreeHints(new Set());
     setMissed([]);
     setResults([]);
+    setCombo(0);
+    setCrits(0);
+    setChargedAt(training ? [] : chargeTurns(questions.length, rules.charges, Math.random));
     askedAt.current = Date.now();
     setPhase('asking');
     const shielded = !training && !!useStore.getState().battle?.shield;
@@ -227,16 +321,47 @@ export default function BattleQuiz({
         : `Battle started. ${shielded ? 'Auto-shield equipped. ' : ''}Question 1 of ${questions.length}.${weakNote}`,
     );
     window.scrollTo(0, 0);
-  }, [pool, n, key, rules.ownShare, startBattle, noteDraw, training]);
+  }, [pool, n, key, rules.ownShare, rules.charges, startBattle, noteDraw, training]);
 
   // the battle starts as soon as the page opens
   useEffect(() => {
     begin();
   }, [begin]);
 
+  // the "Hero VS Enemy" intro covers the battle block. The question can't be answered until it ends, and the key press that
+  // skips it is swallowed by the intro itself; askedAt adds the usual 350 ms guard on top.
+  useEffect(() => {
+    if (!introing) return;
+    const id = window.setTimeout(() => setIntroWaited(true), 1200);
+    return () => window.clearTimeout(id);
+  }, [introing]);
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!introing || !introKey || !host || introStarted.current === introKey) return;
+    // wait for the engine chunk, but not for long: the battle must never hang on it
+    if (fx.status === 'loading' && !introWaited) return;
+    introStarted.current = introKey;
+    const f = fxApi.current;
+    void (f ? f.intro(host, { heroName: useStore.getState().name, enemyName: foe.name }) : Promise.resolve()).catch(() => undefined).then(() => {
+      if (!mounted.current || introStarted.current !== introKey) return;
+      setIntroing(false);
+      askedAt.current = Date.now();
+      // the question takes focus once the intro is gone
+      window.setTimeout(() => {
+        if (mounted.current) document.querySelector<HTMLElement>('.answers [tabindex="0"]')?.focus({ preventScroll: true });
+      }, 0);
+      // the auto-shield deploys (Firewall tiles) when the fight begins, usable at once
+      if (!training && useStore.getState().battle?.shield) void fxApi.current?.play('shieldDeploy').catch(() => undefined).then(() => mounted.current && setDeployed(true));
+      else setDeployed(true);
+    });
+    // fx.intro is read through the ref; the intro starts once per battle
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [introing, introKey, fx.status, introWaited]);
+
   const backToLesson = useCallback(() => navigate(lessonPath, { state: { focusCheckpoint: true } }), [navigate, lessonPath]);
   const flee = () => {
     // no attempt is recorded and HP already lost stays lost, but the flee is counted
+    fxApi.current?.cancel();
     useStore.getState().fleeBattle();
     backToLesson();
   };
@@ -314,21 +439,25 @@ export default function BattleQuiz({
 
   // drinking never answers or scores a question and never moves focus
   const drink = useCallback(() => {
-    if ((phase !== 'asking' && phase !== 'resolved') || fleeAsk) return;
+    if ((phase !== 'asking' && phase !== 'resolved') || fleeAsk || introing) return;
     if (potionUsedAt === idx) {
       sfx('error');
       return;
     }
+    // whatever is still playing lands first, so the bar the player sees is the true one
+    fxApi.current?.cancel();
+    const from = shown('hero');
     const res = drinkPotion();
     if (res.result !== 'ok') {
       sfx('error');
       return;
     }
-    sfx('potion');
+    cue('potion');
     setPotionUsedAt(idx);
-    setFx({ id: Date.now(), kind: 'heal', amount: res.healed });
+    void runFx('potion', { amount: res.healed }, { hero: { from, text: res.hp } });
     setAnnounce(`You drank a potion: +${res.healed} HP. HP ${Math.round(res.hp)} of ${hpMax}. Potions left: ${useStore.getState().items.potion}.`);
-  }, [phase, fleeAsk, potionUsedAt, idx, drinkPotion, hpMax]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, fleeAsk, introing, potionUsedAt, idx, drinkPotion, hpMax]);
 
   // P drinks a potion while a question is open or just answered
   useEffect(() => {
@@ -351,21 +480,24 @@ export default function BattleQuiz({
     etherState === 'none' ? 'No ethers. Buy them at the shop' : etherState === 'used' ? 'One ether per question' : etherState === 'full' ? 'MP is already full' : undefined;
 
   const drinkMp = useCallback(() => {
-    if (training || (phase !== 'asking' && phase !== 'resolved') || fleeAsk) return;
+    if (training || (phase !== 'asking' && phase !== 'resolved') || fleeAsk || introing) return;
     if (etherUsedAt === idx) {
       sfx('error');
       return;
     }
+    fxApi.current?.cancel();
+    const from = shown('mp');
     const res = drinkEther();
     if (res.result !== 'ok') {
       sfx('error');
       return;
     }
-    sfx('potion');
+    cue('potion');
     setEtherUsedAt(idx);
-    setFx({ id: Date.now(), kind: 'mana', amount: res.restored });
+    void runFx('ether', { amount: res.restored }, { mp: { from, text: res.mp } });
     setAnnounce(`You drank an Ether: +${res.restored} MP. MP ${Math.round(res.mp)} of ${mpMax}. Ethers left: ${useStore.getState().items.ether}.`);
-  }, [training, phase, fleeAsk, etherUsedAt, idx, drinkEther, mpMax]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [training, phase, fleeAsk, introing, etherUsedAt, idx, drinkEther, mpMax]);
 
   // E drinks an ether while a question is open or just answered
   useEffect(() => {
@@ -384,7 +516,11 @@ export default function BattleQuiz({
 
   const resolve = (choice: number) => {
     // a double Enter or a click right after "Next" must not answer the new question
-    if (phase !== 'asking' || picked !== null || !q || fleeAsk || Date.now() - askedAt.current < 350) return;
+    if (phase !== 'asking' || picked !== null || !q || fleeAsk || introing || resolving.current || Date.now() - askedAt.current < 350) return;
+    resolving.current = true;
+    // the previous effect (a potion, say) lands first, so the bars start from what the player sees
+    fxApi.current?.cancel();
+    const from = { hero: shown('hero'), monster: shown('monster') };
     setPicked(choice);
     answered.current += 1;
     const right = choice === q.answer;
@@ -392,58 +528,87 @@ export default function BattleQuiz({
     setResults((rs) => [...rs, right]);
     // every answer feeds the weak-spot stats, in battle and in training; a hint means it was not recalled unaided
     recordAnswer(q.home ?? key, q.qid, right, hintBought);
+    // a hint neither advances nor resets the combo; any miss resets it (below)
+    const aided = hintBought;
     if (right) {
-      sfx('hit');
+      const comboNow = aided ? combo : combo + 1;
+      const crit = isHeroCrit(comboNow, !!q.weak, aided);
+      const weakCrit = crit && !!q.weak;
+      const critsNow = crits + (crit ? 1 : 0);
+      const broken = charged;
+      const hpBefore = monsterHp;
+      const hpAfter = monsterHpLeft(rules, n, need, correct + 1, critsNow);
+      // below the pass mark the bar shows what it really lost; from the pass mark on, the hit's full strength (overkill)
+      const dealt = correct + 1 >= need ? dmgPerHit * (crit ? 2 : 1) : hpBefore - hpAfter;
+      if (!aided) setCombo(crit && comboNow >= COMBO_LENGTH ? 0 : comboNow);
+      setCrits(critsNow);
       setCorrect((c) => c + 1);
-      setFx({ id: Date.now(), kind: 'hit', amount: dmgPerHit });
-      setAnnounce(`Question ${total} of ${n}. Correct! ${foe.name} HP ${Math.max(0, rules.monsterHp - (correct + 1) * dmgPerHit)} of ${rules.monsterHp}.`);
+      setLastHit({ crit, weakCrit, broken, shown: dealt });
+      cue('hit');
+      void runFx(crit ? 'heroCrit' : 'heroNormal', { amount: dealt, monsterTo: hpAfter, weak: weakCrit, breaksCharge: broken }, { monster: { from: from.monster, text: hpAfter } });
+      setAnnounce(
+        `Question ${total} of ${n}. ${crit ? (weakCrit ? 'Critical hit! Weak spot conquered. ' : `Critical hit! The ${foe.name} takes ${dealt} damage. `) : 'Correct! '}${broken ? 'You broke its charge. ' : ''}${foe.name} HP ${hpAfter} of ${rules.monsterHp}.${!aided && !crit && comboNow > 0 ? ` Combo ${comboNow} of ${COMBO_LENGTH}.` : ''}`,
+      );
       setPhase('resolved');
       return;
     }
+    setCombo(0);
     if (training) {
       // the monster still strikes, but nothing is lost and nothing is recorded as an attempt
-      sfx('hurt');
+      cue('hurt');
       setLastMiss(0);
       setMissed((m) => [...m, idx]);
-      setFx({ id: Date.now(), kind: 'miss' });
+      // the monster's normal attack plays and says "No damage"; the bar is untouched
+      void runFx('enemyNormal', { noDamage: true }, {});
       setAnnounce(`Question ${total} of ${n}. Wrong. Training: no damage.`);
       setPhase('resolved');
       return;
     }
-    const res = takeHit(rules.damage);
+    // a miss on a charged question is an enemy critical: the top of the damage range
+    const res = takeHit(rules.damage, charged);
+    setLastMissCrit(res.critical);
     if (res.deflected) {
-      // the auto-shield absorbs the hit: no damage and no HP flash, but the answer still counts as wrong
-      sfx('deflect');
+      // the auto-shield absorbs the hit (a critical too): no damage and no HP flash, but the answer still counts as wrong
+      cue('deflect');
       setLastMiss(0);
       setDeflected(true);
-      setFx({ id: Date.now(), kind: 'deflect' });
-      setAnnounce(`Question ${total} of ${n}. Wrong. Your auto-shield deflected the attack: no damage. HP ${Math.round(res.hp)} of ${hpMax}.`);
+      // the ring stays up until the block lands
+      void runFx(res.critical ? 'shieldBlockCrit' : 'shieldBlock', {}, {}, true);
+      setAnnounce(
+        `Question ${total} of ${n}. Wrong. ${res.critical ? 'Your auto-shield deflects the critical! 0 damage.' : 'Your auto-shield deflected the attack: no damage.'} HP ${Math.round(res.hp)} of ${hpMax}.`,
+      );
       setPhase('resolved');
       return;
     }
-    sfx('hurt');
+    cue('hurt');
     setLastMiss(res.damage);
-    setHitsKey((k) => k + 1);
-    setFx({ id: Date.now(), kind: 'hurt', amount: res.damage });
+    // a knockout is its own effect (the hero falls); the bar and figure come from the effect either way
+    void runFx(res.defeated ? 'heroKo' : res.critical ? 'enemyCrit' : 'enemyNormal', { amount: res.damage, big: res.critical }, { hero: { from: from.hero, text: Math.max(0, res.hp) } });
     if (res.defeated) {
-      sfx('defeat');
       // unanswered questions count as wrong; recorded once
       recordQuiz({ key, score: quizScore(correct, drawn.length), passed: false });
-      setAnnounce(`Wrong, minus ${res.damage} HP. You were knocked out.`);
+      setAnnounce(`Wrong. ${res.critical ? 'Critical! ' : ''}The ${foe.name} strikes for ${res.damage} HP. You were knocked out.`);
       setPhase('defeated');
       return;
     }
-    setAnnounce(`Question ${total} of ${n}. Wrong, minus ${res.damage} HP. HP ${res.hp} of ${hpMax}.`);
+    setAnnounce(`Question ${total} of ${n}. Wrong. ${res.critical ? 'Critical! ' : ''}The ${foe.name} strikes for ${res.damage} HP. HP ${res.hp} of ${hpMax}.`);
     setPhase('resolved');
   };
 
   const nextQuestion = () => {
+    // Next ends whatever is playing in its final state: no stray sprite, number or late sound
+    fxApi.current?.cancel();
     if (idx + 1 < drawn.length) {
+      // the monster telegraphs a charge before the question can be answered
+      if (chargedAt.includes(idx + 1)) void fxApi.current?.play('charge').catch(() => undefined);
+      resolving.current = false;
       setIdx(idx + 1);
       setPicked(null);
       askedAt.current = Date.now();
       setPhase('asking');
-      setAnnounce(`Question ${idx + 2} of ${drawn.length}.${drawn[idx + 1]?.weak ? ' Weak spot: you missed this one before.' : ''}`);
+      setAnnounce(
+        `Question ${idx + 2} of ${drawn.length}.${chargedAt.includes(idx + 1) ? ` ${chargeText}` : ''}${drawn[idx + 1]?.weak ? ' Weak spot: you missed this one before.' : ''}`,
+      );
       return;
     }
     // all answered and still standing
@@ -453,6 +618,10 @@ export default function BattleQuiz({
       // practice only: no attempt, XP or gold is recorded, but it counts as study for the streak
       finishTraining();
       sfx('confirm');
+      if (passed) {
+        setTrainedPassed(true);
+        void runFx('finish', { amount: dmgPerHit, monsterTo: 0 }, { monster: { from: shown('monster'), text: 0 } });
+      }
       setFinishScore(score);
       setPhase('trained');
       setAnnounce(`Training complete. ${correct} of ${drawn.length} correct.`);
@@ -467,23 +636,27 @@ export default function BattleQuiz({
       setAnnounce(`The ${foe.name} still stands. ${correct} of ${drawn.length} correct.`);
       return;
     }
-    if (monsterHp > 0) {
-      sfx('hit');
-      setFx({ id: Date.now(), kind: 'finish' });
-    }
+    // monsterHpLeft never reaches 0 before a win, so the finishing blow plays on every win, flawless ones too
+    const monsterFrom = shown('monster');
     setPhase('won');
     setPracticeWin(alreadyDone);
-    setAnnounce(`${monsterHp > 0 ? 'Finishing blow! ' : ''}${foe.name} defeated. ${correct} of ${drawn.length} correct.`);
+    setAnnounce(`Finishing blow! ${foe.name} defeated. ${correct} of ${drawn.length} correct.`);
     // first clear: the victory screen plays the fanfare; practice runs get a chime
     if (alreadyDone) sfx('confirm');
     pendingScore.current = score;
     pendingPerfect.current = correct === drawn.length;
-    const finish = () => {
+    // the clear is recorded exactly once: when the finishing blow ends, is skipped, a safety timeout fires or the page is left
+    const finishWin = () => {
+      if (pendingComplete.current === null) return;
+      window.clearTimeout(pendingComplete.current);
       pendingComplete.current = null;
       setGoldWon(completeQuest(island.id, quest.id, { score, perfect: pendingPerfect.current }));
     };
-    if (monsterHp > 0 && !reduced) pendingComplete.current = window.setTimeout(finish, 900);
-    else finish();
+    pendingComplete.current = window.setTimeout(finishWin, 2500);
+    const blow = runFx('finish', { amount: dmgPerHit, monsterTo: 0 }, { monster: { from: monsterFrom, text: 0 } });
+    // under reduced motion nothing waits: the still version of the blow shows while the victory panel opens
+    if (reduced) finishWin();
+    else void blow.then(finishWin);
   };
 
   const closeDefeat = () => {
@@ -491,7 +664,6 @@ export default function BattleQuiz({
     backToLesson();
   };
 
-  const heroKo = phase === 'defeated';
   // open the defeat modal once the knockout has played on the stage (straight away under reduced motion)
   const [defeatOpen, setDefeatOpen] = useState(false);
   useEffect(() => {
@@ -499,9 +671,32 @@ export default function BattleQuiz({
       setDefeatOpen(false);
       return;
     }
-    const id = window.setTimeout(() => setDefeatOpen(true), reduced ? 0 : 1100);
+    // a timer of its own, so a broken effect can't hold the modal back; an enemy critical gets a little longer
+    const id = window.setTimeout(
+      () => {
+        sfx('defeat');
+        setDefeatOpen(true);
+      },
+      reduced ? 0 : lastMissCrit ? 1400 : 1100,
+    );
     return () => window.clearTimeout(id);
-  }, [phase, reduced]);
+  }, [phase, reduced, lastMissCrit]);
+
+  // a tap or key press during the finishing blow opens the victory screen at once (not on a key repeat, not in the first 350 ms)
+  useEffect(() => {
+    if (phase !== 'won' && !(phase === 'trained' && trainedPassed)) return;
+    const since = Date.now();
+    const skip = (e: Event) => {
+      if (Date.now() - since < 350 || (e instanceof KeyboardEvent && e.repeat)) return;
+      fxApi.current?.finish();
+    };
+    document.addEventListener('pointerdown', skip);
+    document.addEventListener('keydown', skip);
+    return () => {
+      document.removeEventListener('pointerdown', skip);
+      document.removeEventListener('keydown', skip);
+    };
+  }, [phase, trainedPassed]);
   // a long fight that has started warns before a refresh or a closed tab (the battle would be abandoned)
   const inProgress = rules.long && !training && results.length > 0 && (phase === 'asking' || phase === 'resolved');
   useEffect(() => {
@@ -516,7 +711,6 @@ export default function BattleQuiz({
     document.querySelector('.battle-q')?.scrollIntoView({ block: 'nearest' });
   }, [rules.long, idx]);
   const backdrop = foe.boss ? 'lair' : island.region;
-  const monsterCol = shade(island.color, foe.boss ? -0.5 : -0.2);
 
   const menuItems: CommandItem[] = useMemo(() => {
     if (!q) return [];
@@ -534,7 +728,7 @@ export default function BattleQuiz({
   const fighting = phase === 'asking' || phase === 'resolved';
   const weakLeft = training ? weakCountFor(weak, key, quest) : 0;
   return (
-    <div className={`battle ${training ? 'is-training' : ''} ${rules.long ? 'is-long' : ''}`}>
+    <div ref={hostRef} className={`battle ${training ? 'is-training' : ''} ${rules.long ? 'is-long' : ''}`}>
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>
@@ -566,88 +760,24 @@ export default function BattleQuiz({
           )}
         </div>
       )}
-      <div className={`jr-battle-stage battle-stage ${fx?.kind === 'hurt' && !reduced ? 'jr-shake' : ''}`} aria-hidden="true">
-        <BattleBackdrop kind={backdrop} />
-        <svg className="battle-svg" viewBox="0 0 300 150" preserveAspectRatio="xMidYMax meet">
-          {/* attack animations live on inner groups (keyed by the effect so each one replays): a CSS transform on the
-              outer group would replace its SVG translate. Right answer: the hero lunges and the monster recoils.
-              Wrong answer: the monster lunges and the hero recoils. */}
-          <g transform={`translate(236 138) scale(${foe.boss ? 1.6 : 3})`} className={monsterShown <= 0 ? 'monster-fallen' : ''}>
-            <g key={`m-${fx?.id ?? 0}`} className={fx?.kind === 'hurt' || fx?.kind === 'deflect' || fx?.kind === 'miss' ? 'anim-monster-attack' : fx?.kind === 'hit' || fx?.kind === 'finish' ? 'anim-monster-recoil' : ''}>
-              <Monster family={foe.family} c={monsterCol} boss={foe.boss} name={foe.name} x={0} y={0} />
-            </g>
-          </g>
-          {shieldUp && !heroKo && <ShieldAura x={62} y={100} />}
-          {/* knocked out, the hero switches to the dedicated defeated sprite (it carries its own dizzy stars) */}
-          {heroKo ? (
-            <g transform="translate(70 136) scale(2.1)">
-              <HeroDefeated />
-            </g>
-          ) : (
-            <g transform="translate(62 130) scale(2.1)">
-              <g key={`h-${fx?.id ?? 0}`} className={fx?.kind === 'hit' || fx?.kind === 'finish' ? 'anim-hero-attack' : fx?.kind === 'hurt' ? 'anim-hero-recoil' : ''}>
-                <Hero x={0} y={0} />
-              </g>
-            </g>
-          )}
-          {fx?.kind === 'deflect' && <ShieldDeflectFx fxKey={fx.id} x={62} y={100} />}
-          {fx?.kind === 'heal' && !heroKo && <HealSparkle fxKey={fx.id} x={62} y={100} />}
-        </svg>
-        {fx?.kind === 'hit' && (
-          <>
-            <HitFlash kind="hit" fxKey={fx.id} />
-            <span className="fx-at fx-monster">
-              <SlashFx fxKey={fx.id} size={72} />
-              <DamageNumber amount={fx.amount ?? 0} kind="hit" fxKey={fx.id} />
-            </span>
-          </>
-        )}
-        {fx?.kind === 'finish' && (
-          <span className="fx-at fx-monster">
-            <SlashFx fxKey={fx.id} size={96} finishing />
-          </span>
-        )}
-        {fx?.kind === 'hurt' && (
-          <>
-            <HitFlash kind="hurt" fxKey={fx.id} />
-            <span className="fx-at fx-hero">
-              <DamageNumber amount={fx.amount ?? 0} kind="hurt" fxKey={fx.id} />
-            </span>
-          </>
-        )}
-        {fx?.kind === 'deflect' && (
-          <>
-            <HitFlash kind="deflect" fxKey={fx.id} />
-            <span className="fx-at fx-hero">
-              {reduced && <ShieldIcon size={28} className="jr-icon fx-shield-static" />}
-              <DamageNumber amount={0} kind="block" fxKey={fx.id} />
-            </span>
-          </>
-        )}
-        {fx?.kind === 'heal' && (
-          <span className="fx-at fx-hero">
-            <DamageNumber amount={fx.amount ?? 0} kind="heal" fxKey={fx.id} />
-          </span>
-        )}
-        {fx?.kind === 'mana' && (
-          <span className="fx-at fx-hero">
-            <DamageNumber amount={fx.amount ?? 0} kind="mana" fxKey={fx.id} />
-          </span>
-        )}
-        {fx?.kind === 'miss' && (
-          <span className="fx-at fx-hero">
-            <DamageNumber amount={0} kind="block" text="No damage" fxKey={fx.id} />
-          </span>
-        )}
-        {phase === 'won' && monsterHp > 0 && <span className="finish-banner">Finishing blow!</span>}
-      </div>
+      <BattleStage ref={fx.stageRef} backdrop={backdrop} family={foe.family} boss={foe.boss} color={island.color} />
 
       {/* hero on the left and the enemy on the right, matching where each stands on the stage */}
       <div className="battle-plates">
         <div className="plate">
           <strong>Hero</strong>
-          <StatBar kind="hp" title="HP" value={party.hp.value} max={hpMax} wounded={party.hp.state === 'wounded'} ko={party.hp.state === 'ko'} paused={party.hp.paused} flash={hitsKey > 0} flashKey={hitsKey} status={training ? 'Safe in training' : undefined} />
-          <StatBar kind="mp" title="MP" value={party.mp.value} max={party.mp.max} />
+          <StatBar kind="hp" title="HP" value={held.hero?.b ?? party.hp.value} textValue={held.hero?.t} max={hpMax} wounded={!held.hero && party.hp.state === 'wounded'} ko={held.hero ? held.hero.b <= 0 : party.hp.state === 'ko'} paused={party.hp.paused} flash={hitsKey > 0} flashKey={hitsKey} status={training ? 'Safe in training' : undefined} />
+          <StatBar kind="mp" title="MP" value={held.mp?.b ?? party.mp.value} textValue={held.mp?.t} max={party.mp.max} />
+          {fighting && (
+            <p className="combo" aria-hidden="true">
+              <span className="combo-pips">
+                {Array.from({ length: COMBO_LENGTH }, (_, i) => (
+                  <span key={i} className={`combo-pip ${i < combo ? 'is-on' : ''}`} />
+                ))}
+              </span>
+              Combo {combo}/{COMBO_LENGTH}
+            </p>
+          )}
           {!training && (shieldUp || deflected || potions > 0 || ethers > 0) && (
             <p className="plate-status small">
               {(shieldUp || deflected) && (
@@ -670,7 +800,7 @@ export default function BattleQuiz({
         </div>
         <div className="plate">
           <strong>{foe.name}</strong>
-          <StatBar kind="monster" title="HP" value={monsterShown} max={rules.monsterHp} showValue />
+          <StatBar kind="monster" title="HP" value={held.monster?.b ?? monsterShown} textValue={held.monster?.t} max={rules.monsterHp} showValue />
         </div>
       </div>
 
@@ -689,6 +819,8 @@ export default function BattleQuiz({
               : `Question ${idx + 1} of ${total} · ${need} correct to win`}
             {q.weak && <span className="tag tag-weak">Weak spot</span>}
           </p>
+          {/* announced through the status line when the question opens, so the tag itself is not a live region */}
+          {charged && phase === 'asking' && <p className="charge-tag">{chargeText}</p>}
           {rules.long && correct + (total - results.length) < need && (
             <p className="boss-warn" role="status">
               You can&apos;t reach {need} any more. Fight on for practice, or flee.
@@ -772,7 +904,16 @@ export default function BattleQuiz({
             <div ref={focusRef} className={`resolve ${picked === q.answer ? 'is-right' : 'is-wrong'}`}>
               {picked === q.answer ? (
                 <p>
-                  <strong>Correct!</strong> The {foe.name} takes {dmgPerHit} damage.
+                  {lastHit.crit ? (
+                    <strong>{lastHit.weakCrit ? 'Critical hit! Weak spot conquered.' : `Critical hit! The ${foe.name} takes ${lastHit.shown} damage.`}</strong>
+                  ) : lastHit.broken ? (
+                    <strong>Correct! You broke its charge.</strong>
+                  ) : (
+                    <>
+                      <strong>Correct!</strong> The {foe.name} takes {lastHit.shown} damage.
+                    </>
+                  )}
+                  {lastHit.crit && lastHit.broken && <> You broke its charge.</>}
                 </p>
               ) : training ? (
                 <p>
@@ -780,13 +921,12 @@ export default function BattleQuiz({
                 </p>
               ) : deflected && lastMiss === 0 ? (
                 <p>
-                  <strong>The {foe.name} strikes, but your auto-shield deflects it! 0 damage.</strong> The answer was: {q.options[q.answer]}
+                  <strong>{lastMissCrit ? 'Your auto-shield deflects the critical! 0 damage.' : `The ${foe.name} strikes, but your auto-shield deflects it! 0 damage.`}</strong> The answer was:{' '}
+                  {q.options[q.answer]}
                 </p>
               ) : (
                 <p>
-                  <strong>
-                    The {foe.name} strikes! −{lastMiss} HP.
-                  </strong>{' '}
+                  <strong>{lastMissCrit ? `Critical! The ${foe.name} strikes for ${lastMiss} HP.` : `The ${foe.name} strikes for ${lastMiss} HP.`}</strong>{' '}
                   The answer was: {q.options[q.answer]}
                 </p>
               )}

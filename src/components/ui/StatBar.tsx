@@ -7,8 +7,9 @@ export default function StatBar({
   status,
   icon,
   showValue = true,
+  textValue,
   ...bar
-}: BarProps & { title: string; status?: ReactNode; icon?: ReactNode; showValue?: boolean }) {
+}: BarProps & { title: string; status?: ReactNode; icon?: ReactNode; showValue?: boolean; /** the figure to print when it differs from the bar (an effect moves the bar on impact) */ textValue?: number }) {
   return (
     <div className="statbar">
       <div className="statbar-head">
@@ -18,7 +19,7 @@ export default function StatBar({
         </span>
         {showValue && (
           <span className="statbar-value">
-            {Math.round(bar.value)}/{bar.max}
+            {Math.round(textValue ?? bar.value)}/{bar.max}
           </span>
         )}
       </div>

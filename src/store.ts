@@ -198,7 +198,7 @@ interface State {
   menuRequest: boolean;
 
   startBattle: (key: string, drawn: number[]) => void;
-  takeHit: (damage: BattleRules['damage']) => { damage: number; hp: number; defeated: boolean; deflected: boolean };
+  takeHit: (damage: BattleRules['damage'], critical?: boolean) => { damage: number; hp: number; defeated: boolean; deflected: boolean; critical: boolean };
   drinkPotion: () => { result: 'ok' | 'none' | 'full' | 'no-battle'; healed: number; hp: number };
   restInTent: () => 'ok' | 'none' | 'in-battle' | 'full';
   drinkEther: () => { result: 'ok' | 'none' | 'full'; restored: number; mp: number };
@@ -646,14 +646,15 @@ export const useStore = create<State>()(
         });
       },
 
-      takeHit: (range) => {
+      takeHit: (range, critical = false) => {
         const s = get();
         if (s.battle?.shield && s.items.shield > 0) {
           // the shield is spent only when it actually deflects; no damage is rolled
           set({ items: { ...s.items, shield: s.items.shield - 1 }, battle: { ...s.battle, shield: false } });
-          return { damage: 0, hp: hpNow(s).value, defeated: false, deflected: true };
+          return { damage: 0, hp: hpNow(s).value, defeated: false, deflected: true, critical };
         }
-        const damage = rollMissDamage(range);
+        // a charged question is a critical: the top of the range, no roll
+        const damage = critical ? range.max : rollMissDamage(range);
         const hp = Math.max(0, hpNow(s).value - damage);
         // persisted straight away so a refresh can't undo or re-roll the damage
         const area = s.battle?.key.split('/')[0];
@@ -662,7 +663,7 @@ export const useStore = create<State>()(
           hpAt: s.hpAt === null ? null : Date.now(),
           ...(hp <= 0 && area ? { battleStats: bumpStat(s.battleStats, area, { kos: 1 }) } : {}),
         });
-        return { damage, hp, defeated: hp <= 0, deflected: false };
+        return { damage, hp, defeated: hp <= 0, deflected: false, critical };
       },
 
       drinkPotion: () => {

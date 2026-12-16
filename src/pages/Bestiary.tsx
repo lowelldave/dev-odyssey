@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Monster } from '../components/AreaScene';
-import { shade } from '../components/art/util';
+import MonsterPortrait from '../components/battle/MonsterPortrait';
 import { ISLANDS, ISLAND_MAP, REGIONS } from '../data';
 import { FAMILY_LABEL, type BestiaryEntry, bestiaryEntries } from '../lib/bestiary';
 import { isIslandUnlocked } from '../lib/game';
@@ -77,11 +76,7 @@ function Beast({ entry }: { entry: BestiaryEntry }) {
   const requires = island.requires.map((id) => ISLAND_MAP[id]?.name).filter(Boolean);
   return (
     <article className={`beast is-${state}`} aria-label={unseen ? `Unknown ${boss ? 'boss' : 'monster'}` : `${entry.name}${boss ? ', boss' : ''}`}>
-      <svg viewBox="0 0 120 80" className="monster-preview" aria-hidden="true" focusable="false">
-        <g transform={`translate(60 70) scale(${boss ? 1 : 1.7})`}>
-          <Monster family={entry.family} c={shade(island.color, boss ? -0.5 : -0.2)} boss={boss} name={unseen ? '???' : entry.name} x={0} y={0} />
-        </g>
-      </svg>
+      <MonsterPortrait family={entry.family} color={island.color} boss={boss} />
       <div className="beast-text">
         <p className="eyebrow">{boss ? 'Boss' : 'Minion'}</p>
         <h3>{unseen ? '???' : entry.name}</h3>

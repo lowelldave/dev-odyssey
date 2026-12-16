@@ -134,12 +134,6 @@
 .afford.is-warn { color: var(--warn); }
 .battle-stage { height: 220px; background: #1a1228; }
 .battle-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
-.fx-at { position: absolute; z-index: 3; display: grid; place-items: center; width: 90px; height: 90px; }
-.fx-monster { left: 58%; top: 12%; }
-.fx-hero { left: 14%; top: 30%; }
-.fx-at .jr-slash { position: absolute; left: 0; top: 0; }
-.fx-at .jr-dmg { position: relative; }
-.monster-fallen { opacity: 0.15; transition: opacity 0.4s; }
 .finish-banner {
   position: absolute;
   left: 0;
@@ -244,8 +238,6 @@
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   .jr-cursor-nudge { animation: none; }
-  .jr-shake { animation: none; }
-  .monster-fallen { transition: none; }
 }
 
 /* ---------- QA round 1 fixes ---------- */
@@ -294,55 +286,6 @@
 
 /* ---------- battle page ---------- */
 .battle-page { max-width: 860px; margin: 0 auto; }
-/* attack animations: units are the sprite's local SVG units (hero scaled 2.1x, monster 3x),
-   so the hero's 52 and the monster's −36 both cover most of the gap between them */
-@keyframes hero-attack {
-  0% { transform: translateX(0); }
-  15% { transform: translateX(-4px); }
-  45% { transform: translateX(52px); }
-  60% { transform: translateX(46px); }
-  100% { transform: translateX(0); }
-}
-@keyframes monster-attack {
-  0% { transform: translateX(0) scale(1, 1); }
-  15% { transform: translateX(3px) scale(1.06, 0.92); }
-  45% { transform: translateX(-36px) scale(0.95, 1.06); }
-  60% { transform: translateX(-32px) scale(1, 1); }
-  100% { transform: translateX(0) scale(1, 1); }
-}
-@keyframes recoil-right {
-  0%, 40% { transform: translateX(0); }
-  55% { transform: translateX(6px); }
-  70% { transform: translateX(-2px); }
-  100% { transform: translateX(0); }
-}
-@keyframes recoil-left {
-  0%, 40% { transform: translateX(0); }
-  55% { transform: translateX(-6px); }
-  70% { transform: translateX(2px); }
-  100% { transform: translateX(0); }
-}
-.anim-hero-attack,
-.anim-monster-attack,
-.anim-hero-recoil,
-.anim-monster-recoil {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-}
-.anim-hero-attack { animation: hero-attack 520ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
-.anim-monster-attack { animation: monster-attack 560ms cubic-bezier(0.3, 0.7, 0.4, 1) both; }
-.anim-monster-recoil { animation: recoil-right 520ms ease-out both; }
-.anim-hero-recoil { animation: recoil-left 560ms ease-out both; }
-/* the hit effects wait for the lunge to connect (about 45% of the attack) */
-.battle-stage .jr-slash,
-.battle-stage .jr-dmg { animation-delay: 230ms; animation-fill-mode: both; }
-.battle-stage .jr-flash-hit,
-.battle-stage .jr-flash-hurt { opacity: 0; animation-delay: 230ms; animation-fill-mode: forwards; }
-.battle-stage.jr-shake { animation-delay: 250ms; }
-@media (prefers-reduced-motion: reduce) {
-  .anim-hero-attack, .anim-monster-attack, .anim-hero-recoil, .anim-monster-recoil { animation: none; }
-}
-
 /* defeat modal: a darker, red-tinted take on the victory modal */
 .defeat-backdrop { background: rgba(20, 4, 8, 0.72); }
 .defeat-modal { text-align: center; border-color: #c94a4a; }
@@ -394,7 +337,6 @@
 .jr-potion-btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
 .plate-status { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; }
 .plate-status span { display: inline-flex; align-items: center; gap: 4px; }
-.fx-shield-static { position: absolute; top: 4px; }
 .shop-greet { display: flex; align-items: center; gap: 10px; }
 .shop-greet p { margin: 0; }
 .shop-gold { display: flex; align-items: center; gap: 4px; margin: 8px 0 0; color: var(--gold); font: 700 15px var(--pixel); }
@@ -417,7 +359,6 @@
 .result.training ul { margin: 0; padding-left: 20px; }
 .jr-ether-btn { border-color: #6a7cff; }
 .jr-ether-btn:hover:not([aria-disabled='true']) { background: color-mix(in srgb, #6a7cff 22%, transparent); }
-.jr-dmg-mana { color: #8fb0ff; }
 .gold-bonus { font-size: 0.95em; }
 .jr-potion-btn, .tent-use .btn { min-height: 44px; }
 @media (max-width: 400px) {
@@ -444,8 +385,6 @@
 
 /* subtitle inside a button: inherit the button's own text colour so it reads in both themes */
 .btn-sub { color: inherit; opacity: 0.9; font-size: 0.8em; font-weight: 500; margin-left: 4px; }
-/* the "No damage" floater: white fill over the sky, with the shared dark stroke */
-.jr-dmg-note { color: #fff; -webkit-text-stroke: 5px #1a1228; }
 .weak-quest .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* ---------- top bar: phone layout (menu + gold + streak, nav in a drawer) ---------- */

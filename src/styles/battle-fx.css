@@ -1,0 +1,124 @@
+/* ================================================================
+   Battle effects and intro (src/components/battle/fx, BattleStage, useBattleFx).
+   Class names are all prefixed gx-. GSAP drives the motion with transform and opacity;
+   CSS only provides the layers, the floating numbers and the intro card.
+   ================================================================ */
+.gx-cam, .gx-shake { position: absolute; inset: 0; }
+.gx-cam { will-change: transform; }
+/* dims the backdrop only; sprites sit above it */
+.gx-dim { position: absolute; inset: 0; background: #0a0618; opacity: 0; pointer-events: none; }
+.gx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.gx-numbers { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.gx-banner { opacity: 0; }
+/* Finishing blow!: light gold with a dark outline, like CRITICAL!. (The app's .finish-banner uses --gold, which is dark orange on paper.) */
+.finish-banner.gx-banner { color: #ffd34d; font-size: 22px; letter-spacing: 0.06em; left: 44%; right: 2%; bottom: auto; top: 34%; line-height: 1.05; text-wrap: balance; -webkit-text-stroke: 4px #1a1228; paint-order: stroke fill; }
+@media (max-width: 680px) { .finish-banner.gx-banner { font-size: 16px; -webkit-text-stroke-width: 3px; } }
+
+/* floating numbers: placed in stage units by the CSS variables the controller sets */
+.gx-pop { display: flex; flex-direction: column; align-items: center; gap: 1px; animation: none; opacity: 0; z-index: 4; white-space: nowrap; }
+.gx-pop-num { line-height: 1; }
+.gx-pop-tag { font: 800 15px/1 var(--pixel); letter-spacing: 0.08em; color: #ffd34d; }
+.gx-pop-crit { color: #ffd34d; }
+.gx-pop-crit .gx-pop-num { font-size: 22px; }
+.gx-pop.is-big .gx-pop-num { font-size: 34px; }
+.gx-pop-block { color: #cfe8ff; font-size: 16px; }
+.gx-pop-block .gx-pop-num { font-size: 19px; }
+.gx-pop-heal { color: #7dffa8; }
+.gx-pop-mana { color: #8fb0ff; }
+.gx-pop-hit { color: #fff; }
+.gx-pop-hurt { color: #ff6b5e; }
+
+@media (max-width: 680px) {
+  /* effects scale to the stage; the shake is 3 px (set in code) and CRITICAL! is at most 16 px */
+  .gx-pop-tag { font-size: 13px; }
+  .gx-pop-block .gx-pop-num { font-size: 15px; }
+  .gx-pop.is-big .gx-pop-num { font-size: 26px; }
+}
+
+/* ---------------------------------------------------------------- intro (Hero VS Enemy) */
+.battle { position: relative; }
+.gx-intro {
+  position: absolute; inset: 0; z-index: 8; overflow: hidden; border-radius: 6px;
+  container-type: inline-size; pointer-events: auto; cursor: pointer;
+  --gx-trim: #ffd34d; --gx-trim-deep: #e8a71c;
+}
+.gx-intro.is-boss { --gx-trim: #ff9b3d; --gx-trim-deep: #d4571a; }
+.gx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.gx-intro-in { position: absolute; inset: 0; }
+
+/* the seam is a gold band behind both panels, so the gap between them reads as a trim line */
+.gx-seam {
+  position: absolute; inset: 0; background: linear-gradient(180deg, var(--gx-trim), var(--gx-trim-deep));
+  clip-path: polygon(61% 0, 69% 0, 43% 100%, 35% 100%);
+}
+.gx-ip {
+  position: absolute; inset: 0; overflow: hidden; will-change: transform;
+  border-top: 4px solid var(--gx-trim); border-bottom: 4px solid var(--gx-trim);
+}
+.gx-ip::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, rgba(255,255,255,0.05) 0 10px, transparent 10px 22px); }
+.gx-ip-l { clip-path: polygon(0 0, 64% 0, 38% 100%, 0 100%); background: linear-gradient(160deg, #3f61e6 0%, #243aa6 45%, #131c5e 100%); }
+.gx-ip-r { clip-path: polygon(66% 0, 100% 0, 100% 100%, 40% 100%); background: linear-gradient(200deg, #2a3a8f 0%, #17205f 50%, #0b1033 100%); }
+.gx-intro.is-boss .gx-ip-l { background: linear-gradient(160deg, #2c3f9c 0%, #1a2672 45%, #0b1033 100%); }
+.gx-intro.is-boss .gx-ip-r { background: linear-gradient(200deg, #8a3114 0%, #4a1710 50%, #1b0b0a 100%); }
+.gx-intro.is-boss .gx-ip::before { background: repeating-linear-gradient(115deg, rgba(255,140,60,0.07) 0 10px, transparent 10px 22px); }
+
+/* the fighters: hero low on the left, enemy high on the right, so the two sit on one diagonal */
+.gx-ip-art { position: absolute; display: flex; will-change: transform; }
+.gx-ip-art svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 4px 0 rgba(0,0,0,0.35)); }
+.gx-ip-art.is-flip svg { transform: scaleX(-1); }
+/* portraits fill most of the panel height; the hero is cropped at the waist, names sit in front on a dark band at the foot */
+.gx-ip-l .gx-ip-art { left: 2%; bottom: 0; width: 42%; height: 94%; }
+.gx-ip-r .gx-ip-art { right: 2%; bottom: 0; width: 42%; height: 94%; }
+.gx-intro.is-boss .gx-ip-r .gx-ip-art { width: 46%; height: 96%; }
+.gx-ip::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(180deg, transparent, rgba(5, 8, 40, 0.62)); pointer-events: none; }
+
+/* names: light, outlined, wrapping. They never shrink below 16 px; long names take a second line. */
+.gx-ip-name { position: absolute; z-index: 2; max-width: 50%; display: flex; flex-direction: column; gap: 3px; will-change: transform; }
+.gx-ip-name span {
+  font: 800 clamp(16px, 5.4cqw, 30px)/1.1 var(--pixel); color: #fff; letter-spacing: 0.02em;
+  -webkit-text-stroke: 4px #0b1033; paint-order: stroke fill; overflow-wrap: anywhere; text-wrap: balance;
+}
+.gx-ip-l .gx-ip-name { bottom: 9%; left: 5%; align-items: flex-start; }
+.gx-ip-l .gx-ip-name span { color: var(--gx-trim); }
+.gx-ip-r .gx-ip-name { bottom: 9%; right: 5%; align-items: flex-end; text-align: right; }
+.gx-boss-tag {
+  font: 800 clamp(12px, 3.6cqw, 17px)/1 var(--pixel); letter-spacing: 0.18em; padding: 3px 8px 2px; border-radius: 4px;
+  background: #d4571a; color: #fff3d6; border: 2px solid #ffcf8a; box-shadow: 0 2px 0 #3a0f06; text-shadow: 0 1px 0 #3a0f06;
+}
+
+/* VS and the clash */
+.gx-vs { position: absolute; left: 51%; top: 50%; translate: -50% -50%; z-index: 3; will-change: transform; }
+.gx-vs span {
+  display: block; font: 800 clamp(44px, 17cqw, 110px)/1 var(--pixel); color: var(--gx-trim);
+  -webkit-text-stroke: 7px #1a1228; paint-order: stroke fill; letter-spacing: 0.04em;
+  text-shadow: 0 6px 0 #1a1228, 0 0 22px rgba(255, 211, 77, 0.55);
+}
+.gx-intro.is-boss .gx-vs span { text-shadow: 0 6px 0 #1a1228, 0 0 26px rgba(255, 120, 40, 0.7); }
+.gx-clash {
+  position: absolute; left: 50%; top: 50%; width: 120%; height: 6px; margin: -3px 0 0 -60%; z-index: 2; rotate: -68deg;
+  background: linear-gradient(90deg, transparent, #fff 30%, #fff 70%, transparent); filter: blur(0.5px); opacity: 0;
+}
+.gx-sparks { position: absolute; left: 51%; top: 50%; z-index: 3; }
+.gx-spark { position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 1px; background: var(--gx-trim); rotate: 45deg; box-shadow: 0 0 0 1.5px #1a1228; }
+
+/* reduced motion: a still card, panels in their final place, no movement */
+.gx-intro.is-still .gx-ip, .gx-intro.is-still .gx-ip-art, .gx-intro.is-still .gx-ip-name, .gx-intro.is-still .gx-vs { transform: none !important; }
+
+@media (max-width: 680px) {
+  /* a tall narrow card: the fighters sit at the two ends of the diagonal, VS between them, and each name stands directly
+     under its own fighter (hero low on the left, enemy high on the right) */
+  .gx-ip-l .gx-ip-art { left: 1%; bottom: 14%; width: 52%; height: 36%; }
+  .gx-ip-r .gx-ip-art { right: 1%; top: 4%; bottom: auto; width: 52%; height: 32%; }
+  .gx-intro.is-boss .gx-ip-r .gx-ip-art { width: 54%; height: 34%; top: 3%; }
+  .gx-ip::after { display: none; }
+  .gx-ip-l .gx-ip-name { top: auto; bottom: 8%; left: 4%; max-width: 38%; }
+  /* the enemy panel's left edge slants across the card: keep the name to the right of it, two or three short lines */
+  .gx-ip-r .gx-ip-name { top: 37%; bottom: auto; right: 4%; max-width: 40%; }
+  .gx-intro.is-boss .gx-ip-r .gx-ip-name { top: 38%; }
+  .gx-ip-r .gx-ip-name span { font-size: clamp(16px, 4.6cqw, 22px); }
+  .gx-vs, .gx-sparks { top: 57%; }
+  .gx-vs span { -webkit-text-stroke-width: 6px; }
+}
+
+/* never shown: BattleStage keeps the portraits and icons the intro and the effects copy */
+.gx-art-src { display: none; }

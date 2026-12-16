@@ -1,49 +1,4 @@
-import { Svg, INK, shade } from './util';
-
-/* ---------------- damage number ---------------- */
-export interface DamageNumberProps {
-  /** shown as "-N" for hurt/hit, "+N" for heal */
-  amount: number;
-  kind?: 'hit' | 'hurt' | 'heal' | 'block' | 'mana';
-  /** replaces the default "Deflected!" of kind 'block' */
-  text?: string;
-  /** change to retrigger the animation */
-  fxKey?: number | string;
-  className?: string;
-}
-/** HTML overlay number. kind 'block' ignores `amount` and shows "Deflected!". Position it with the parent (absolute). Rises and fades via transform/opacity only (.jr-dmg). */
-export function DamageNumber({ amount, kind = 'hit', fxKey, className, text }: DamageNumberProps) {
-  if (kind === 'block') {
-    return (
-      <span key={fxKey} className={`jr-dmg jr-dmg-block${text ? ' jr-dmg-note' : ''}${className ? ` ${className}` : ''}`} aria-hidden="true">
-        {text ?? 'Deflected!'}
-      </span>
-    );
-  }
-  const sign = kind === 'heal' || kind === 'mana' ? '+' : '-';
-  return (
-    <span key={fxKey} className={`jr-dmg jr-dmg-${kind}${className ? ` ${className}` : ''}`} aria-hidden="true">
-      {sign}
-      {Math.abs(amount)}
-    </span>
-  );
-}
-
-/** Slash across a target for the "Finishing blow!" and for hits. Draws on via a CSS class on the root (.jr-slash). */
-export function SlashFx({ fxKey, size = 96, finishing = false }: { fxKey?: number | string; size?: number; finishing?: boolean }) {
-  return (
-    <Svg key={fxKey} w={size} h={size} vb="0 0 96 96" className={`jr-slash${finishing ? ' is-finishing' : ''}`}>
-      <path d="M12 82 L84 14" stroke={INK} strokeWidth={finishing ? 11 : 8} strokeLinecap="round" />
-      <path d="M12 82 L84 14" stroke={finishing ? '#ffd34d' : '#ffffff'} strokeWidth={finishing ? 6 : 4} strokeLinecap="round" />
-      {finishing && <path d="M24 84 L88 28" stroke="#fff3b0" strokeWidth="3" strokeLinecap="round" opacity="0.9" />}
-    </Svg>
-  );
-}
-
-/** Full-cover flash layer. Put inside a position:relative stage. kind 'hit' = white on the monster, 'hurt' = red on the hero stage, 'deflect' = white-blue (shield block). */
-export function HitFlash({ kind = 'hit', fxKey }: { kind?: 'hit' | 'hurt' | 'deflect'; fxKey?: number | string }) {
-  return <span key={fxKey} className={`jr-flash jr-flash-${kind}`} aria-hidden="true" />;
-}
+import { INK, shade } from './util';
 
 /* ---------------- backdrops ---------------- */
 export type BackdropKind = 'core' | 'polyglot' | 'stacks' | 'ai' | 'lair';
@@ -98,13 +53,7 @@ export function KoMarks({ x = 0, y = 0 }: { x?: number; y?: number }) {
   );
 }
 
-/* ---------------- shield + heal effects (SVG, drop inside the battle SVG at the hero's centre) ---------------- */
-const HEX = (r: number) =>
-  Array.from({ length: 6 }, (_, i) => {
-    const a = (Math.PI / 3) * i - Math.PI / 6;
-    return `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r * 0.9).toFixed(1)}`;
-  }).join(' ');
-
+/* ---------------- shield ring (SVG, drop inside the battle SVG at the hero's centre) ---------------- */
 /** Faint blue ring around the hero while a shield is equipped. Centre it on the hero (x, y). Gentle pulse via .jr-aura-ring. */
 export function ShieldAura({ x = 0, y = 0, r = 26 }: { x?: number; y?: number; r?: number }) {
   return (
@@ -112,47 +61,6 @@ export function ShieldAura({ x = 0, y = 0, r = 26 }: { x?: number; y?: number; r
       <g className="jr-aura-ring">
         <ellipse cx="0" cy="0" rx={r} ry={r * 0.92} fill="rgba(110,190,255,0.10)" stroke="#8fd0ff" strokeOpacity="0.75" strokeWidth="1.6" strokeDasharray="5 3" />
       </g>
-    </g>
-  );
-}
-
-/** Hex bubble flare and crack when the shield blocks a hit. Re-keyed by fxKey. Centre on the hero. */
-export function ShieldDeflectFx({ fxKey, x = 0, y = 0, r = 28 }: { fxKey?: number | string; x?: number; y?: number; r?: number }) {
-  const crack = `M${(r * 0.3).toFixed(1)} ${(-r * 0.8).toFixed(1)} L${(-r * 0.1).toFixed(1)} ${(-r * 0.2).toFixed(1)} L${(r * 0.25).toFixed(1)} ${(r * 0.1).toFixed(1)} L${(-r * 0.2).toFixed(1)} ${(r * 0.75).toFixed(1)}`;
-  return (
-    <g key={fxKey} transform={`translate(${x} ${y})`} aria-hidden="true">
-      <g className="jr-deflect">
-        <polygon points={HEX(r)} fill="rgba(168,216,255,0.35)" stroke={INK} strokeWidth="4" strokeLinejoin="round" />
-        <polygon points={HEX(r)} fill="none" stroke="#e8f6ff" strokeWidth="2" strokeLinejoin="round" />
-        <polygon points={HEX(r * 0.6)} fill="none" stroke="#a8d8ff" strokeWidth="1.2" opacity="0.8" strokeLinejoin="round" />
-      </g>
-      <g className="jr-deflect-crack">
-        <path d={crack} fill="none" stroke={INK} strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d={crack} fill="none" stroke="#fff" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      </g>
-    </g>
-  );
-}
-
-const PLUS = 'M-1.6 -5 H1.6 V-1.6 H5 V1.6 H1.6 V5 H-1.6 V1.6 H-5 V-1.6 H-1.6Z';
-const SPARKS: [number, number, number, number][] = [
-  [-14, 6, 1, 0],
-  [12, 8, 0.8, 120],
-  [-4, -4, 1.2, 60],
-  [16, -8, 0.7, 200],
-  [-18, -10, 0.7, 260],
-];
-/** Green plus-sparkles that rise around the hero when a potion heals. Re-keyed by fxKey. Centre on the hero. */
-export function HealSparkle({ fxKey, x = 0, y = 0 }: { fxKey?: number | string; x?: number; y?: number }) {
-  return (
-    <g key={fxKey} transform={`translate(${x} ${y})`} aria-hidden="true">
-      {SPARKS.map(([dx, dy, k, d], i) => (
-        <g key={i} transform={`translate(${dx} ${dy}) scale(${k})`}>
-          <g className="jr-heal-spark" style={{ animationDelay: `${d}ms` }}>
-            <path d={PLUS} fill="#7dffa8" stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
-          </g>
-        </g>
-      ))}
     </g>
   );
 }

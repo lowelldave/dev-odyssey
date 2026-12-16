@@ -12,6 +12,8 @@ import { snapshotNow, useStore } from './store';
 import './styles.css';
 import './styles/jrpg.css';
 import './styles/game.css';
+import './styles/battle-rules.css';
+import './styles/battle-fx.css';
 
 if (import.meta.env.DEV) {
   const day = (offset: number) => game.toDay(new Date(Date.now() - offset * 86_400_000));
@@ -26,11 +28,14 @@ if (import.meta.env.DEV) {
       const q = island?.quests.find((x) => x.id === afterQuestId) ?? island?.quests[0];
       if (island && q) useStore.setState({ innOffer: { islandId, afterQuestId: q.id, rolledAt: new Date().toISOString() } });
     },
-    /** make the next quiz clears always (true) or never (false) roll the Inn; null restores the 25% roll */
+    /** make Math.random always ~0 (true) or ~1 (false); null restores it. With true the monster's charges fall on question 2 (regular) and questions 2, 11 and 21 (boss) and the Inn always rolls */
     stubInnRoll: (always: boolean | null) => {
       const w = window as unknown as { __realRandom?: () => number };
       w.__realRandom ??= Math.random.bind(Math);
-      Math.random = always === null ? w.__realRandom : () => (always ? 0 : 0.999);
+      // tiny, non-zero and different on every call: exactly 0 (or any constant) would make react-router's createKey() repeat,
+      // so "Train again" would not remount. Every roll in the app still lands on its low end (charges on question 2, the Inn rolls).
+      let n = 0;
+      Math.random = always === null ? w.__realRandom : () => (always ? 1e-7 * (1 + (n++ % 997)) : 0.999);
     },
     giveTokens: (restTokens: number) => useStore.setState({ restTokens }),
     /** mark every quest of an area cleared (with a closed chest) without a celebration */

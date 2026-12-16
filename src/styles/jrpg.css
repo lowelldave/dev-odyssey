@@ -144,34 +144,6 @@
   pointer-events: none;
   paint-order: stroke fill;
   -webkit-text-stroke: 4px #1a1228;
-  animation: jr-dmg-rise 0.9s ease-out forwards;
-}
-.jr-dmg-hit { color: #fff; }
-.jr-dmg-hurt { color: #ff6b5e; }
-.jr-dmg-heal { color: #7dffa8; }
-@keyframes jr-dmg-rise {
-  0% { transform: translateY(6px) scale(0.7); opacity: 0; }
-  20% { transform: translateY(-4px) scale(1.15); opacity: 1; }
-  100% { transform: translateY(-26px) scale(1); opacity: 0; }
-}
-.jr-flash { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; }
-.jr-flash-hit { background: #fff; animation: jr-flash 0.28s ease-out; }
-.jr-flash-hurt { background: #ff2a1a; animation: jr-flash 0.4s ease-out; }
-@keyframes jr-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
-.jr-shake { animation: jr-shake 0.36s linear; }
-@keyframes jr-shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-5px); }
-  40% { transform: translateX(4px); }
-  60% { transform: translateX(-3px); }
-  80% { transform: translateX(2px); }
-}
-.jr-slash { position: absolute; z-index: 3; pointer-events: none; transform-origin: 50% 50%; animation: jr-slash 0.4s ease-out forwards; }
-.jr-slash.is-finishing { animation-duration: 0.6s; }
-@keyframes jr-slash {
-  0% { transform: translate(-14px, 14px) scale(0.5); opacity: 0; }
-  35% { transform: translate(0, 0) scale(1.05); opacity: 1; }
-  100% { transform: translate(8px, -8px) scale(1); opacity: 0; }
 }
 .jr-ko { animation: jr-bob 1.2s ease-in-out infinite; }
 /* knocked-out hero: slow breathing, fading dizzy stars and a dust puff (transform/opacity only) */
@@ -327,8 +299,6 @@
 /* ---------- reduced motion: the global rule removes animation; fix resting states ---------- */
 @media (prefers-reduced-motion: reduce) {
   .jr-dmg { opacity: 1; transform: none; }
-  .jr-slash { opacity: 0.9; transform: none; }
-  .jr-flash { opacity: 0; }
   .jr-toast { transform: translateX(-50%); }
   .jr-sheet { transform: none; }
   .jr-dlg-more { transform: none; }
@@ -336,8 +306,6 @@
 
 /* ---------- gold, shop, items ---------- */
 .jr-shop-svg { display: block; overflow: visible; }
-.jr-dmg-block { color: #cfe8ff; font-size: 16px; white-space: nowrap; }
-.jr-flash-deflect { background: #bfe0ff; animation: jr-flash 0.4s ease-out; }
 .chip-gold { border-color: color-mix(in srgb, var(--gold) 70%, var(--line)); color: var(--gold); }
 .chip-gold .jr-icon { flex: none; }
 .gold-gain { color: var(--gold); font-family: var(--pixel); font-weight: 700; display: inline-flex; align-items: center; gap: 4px; }
@@ -355,18 +323,9 @@
 
 /* shield + heal effects */
 .jr-aura-ring { transform-box: fill-box; transform-origin: 50% 50%; animation: jr-pulse 3.2s ease-in-out infinite; }
-.jr-deflect { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; animation: jr-deflect 0.6s ease-out forwards; }
-.jr-deflect-crack { opacity: 0; animation: jr-deflect-crack 0.9s ease-out 0.12s forwards; }
-@keyframes jr-deflect { 0% { transform: scale(0.7); opacity: 0; } 25% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1.2); opacity: 0; } }
-@keyframes jr-deflect-crack { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
-.jr-heal-spark { transform-box: fill-box; transform-origin: 50% 50%; opacity: 0; animation: jr-heal-rise 0.9s ease-out both; }
-@keyframes jr-heal-rise { 0% { transform: translateY(6px) scale(0.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-16px) scale(1); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .jr-aura-ring { transform: none; opacity: 0.9; }
-  .jr-deflect { transform: none; opacity: 0; }
-  .jr-deflect-crack { opacity: 0; }
-  .jr-heal-spark { opacity: 0; transform: none; }
   .jr-shop-sign { transform: none; }
   .shop-node:hover .jr-shop, .shop-node:focus-visible .jr-shop { transform: none; }
 }

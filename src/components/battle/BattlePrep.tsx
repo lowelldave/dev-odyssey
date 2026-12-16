@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { foeOf } from '../../data/monsters';
 import { armBattle } from '../../lib/battleNav';
@@ -6,12 +7,12 @@ import { sfx } from '../../lib/sound';
 import { useNow } from '../../lib/useNow';
 import { useStore } from '../../store';
 import type { Island, Quest, QuizCheckpoint } from '../../types';
-import { shade } from '../art/util';
-import { Monster } from '../AreaScene';
 import { PotionIcon, ShieldIcon } from '../art';
 import EtherButton from '../EtherButton';
 import TentButton from '../TentButton';
 import StatBar from '../ui/StatBar';
+import MonsterPortrait from './MonsterPortrait';
+import { preloadBattleFx } from './useBattleFx';
 
 /** The checkpoint on the quest page: a preview of the fight. "Begin battle" opens the battle page. */
 export default function BattlePrep({ island, quest, checkpoint }: { island: Island; quest: Quest; checkpoint: QuizCheckpoint }) {
@@ -42,6 +43,11 @@ export default function BattlePrep({ island, quest, checkpoint }: { island: Isla
   // a long fight needs a full kit: warn when HP is not full or no potion is left
   const underPrepared = rules.long && (party.hp.value < party.hp.max || items.potion === 0);
 
+  // start fetching the effects chunk now, so it is ready before the first hit (the map and lessons never load it)
+  useEffect(() => {
+    void preloadBattleFx();
+  }, []);
+
   const begin = (mode: 'battle' | 'training' = 'battle') => {
     sfx('confirm');
     navigate(`/island/${island.id}/quest/${quest.id}/battle`, { state: { nonce: armBattle(key), mode } });
@@ -50,11 +56,7 @@ export default function BattlePrep({ island, quest, checkpoint }: { island: Isla
   return (
     <div className="battle">
       <div className="battle-intro">
-        <svg viewBox="0 0 120 80" className="monster-preview" role="img" aria-label={foe.name}>
-          <g transform={`translate(60 70) scale(${foe.boss ? 1 : 1.7})`}>
-            <Monster family={foe.family} c={shade(island.color, foe.boss ? -0.5 : -0.2)} boss={foe.boss} name={foe.name} x={0} y={0} />
-          </g>
-        </svg>
+        <MonsterPortrait family={foe.family} color={island.color} boss={foe.boss} label={foe.name} />
         <div>
           <p className="eyebrow">{foe.boss ? `${foe.name} guards this area` : `${foe.name} blocks the way`}</p>
           <p>
@@ -72,6 +74,9 @@ export default function BattlePrep({ island, quest, checkpoint }: { island: Isla
           Boss fights are long. Rest to full HP and bring potions and a shield. A knockout wakes you at {HP_REVIVE} HP.
         </p>
       )}
+      <p className="muted small">
+        It charges up {rules.charges === 1 ? 'once' : `${rules.charges} times`} per battle. A miss on a charged question hits hardest.
+      </p>
       <div className="battle-vitals">
         <StatBar kind="hp" title="HP" value={party.hp.value} max={party.hp.max} wounded={party.hp.state === 'wounded'} ko={party.hp.state === 'ko'} />
         <StatBar kind="mp" title="MP" value={party.mp.value} max={party.mp.max} status={`Hints cost ${HINT_COST} MP`} />

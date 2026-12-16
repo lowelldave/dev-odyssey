@@ -42,6 +42,8 @@ Stack: Vite 5, React 18, TypeScript 5 (strict), react-router-dom 6 (`HashRouter`
 
 ### Game state and rules
 - `src/lib/battle.ts` holds the battle rules. Every number of a fight (draw, monster HP, miss damage, pass percent) comes from the `BattleRules` object on its checkpoint: `REGULAR_BATTLE` or `BOSS_BATTLE`. Don't hardcode them or branch on `quest.boss`.
+  - **Criticals and charges** (pure functions in `battle.ts`, state in `BattleQuiz`, nothing persisted): a hero crit is every 3rd unaided correct answer in a row or a weak-spot question answered without a hint (`isHeroCrit`); it doubles the bar drop but never changes who wins (`monsterHpLeft` keeps the bar above the pass-mark floor and at 1 HP until the finishing blow, which plays on every win). The monster charges on `rules.charges` questions (1 regular, 3 boss; `chargeTurns`, never the first question, none in training); a miss there is an enemy crit (`takeHit(range, true)` = top of the range; the shield still blocks it).
+  - **Battle effects:** `components/battle/BattleStage.tsx` draws the stage with the jointed models in `battle/models/`; `battle/fx/` holds the GSAP timelines, particles and intro, and `useBattleFx` drives them. `fx/engine.ts` is a separate lazy chunk (GSAP): `BattlePrep` calls `preloadBattleFx()`, the map and lessons never load it, and if it fails to load the battle shows outcomes only. Saved state changes the instant an answer is given; the visible bars follow the **BarsApi timing rule**: `setText` at 0 ms, `setBar` on the impact frame. `BattleQuiz` holds each bar at its old fill while an effect plays (`runFx`) and lets go when the effect ends, is skipped or cut, so nothing depends on an animation finishing. Next, potion, ether, flee and leaving call `finish()`/`cancel()`. The clear is recorded by the finishing-blow promise, a 2.5 s safety timeout, or the unmount flush, exactly once.
 - `src/lib/items.ts` holds the gold and item rules (prices, carry limits, `rollQuestGold`, `retroGold`). The store keeps `gold` and `items` (persist v4 grants past clears gold once via `consumeRetroGrant`), and the auto-shield flag lives on the persisted `battle`.
 - `src/store.ts` is the single zustand store, persisted under the localStorage key `dev-odyssey-save` (`version` + `migrate`; `celebration` is excluded from persistence).
   - `completed` is keyed by `questKey(islandId, questId)` = `"island/quest"`.
@@ -96,7 +98,8 @@ Stack: Vite 5, React 18, TypeScript 5 (strict), react-router-dom 6 (`HashRouter`
 For feature work, use the project agents in this order:
 1. **planner** (Opus, read-only): researches comparable apps and writes the implementation plan.
 2. **designer** (Sonnet): gathers references in Canva (mood boards and generated concept images, kept in the Canva folder `Dev Odyssey references`), then creates original SVG and CSS assets. It shows a preview in `design-previews/` (git-ignored) for approval first.
-3. **coder** (Sonnet): implements the plan and the assets.
-4. **tester** (Sonnet): tests everything in the plan, plus actions, error paths, input edge cases and refresh/persistence, in the running app. It never edits app code.
+3. **animator** (Sonnet): designs and builds battle animations and effects, with libraries such as three.js or GSAP where they earn their weight. It makes a playable preview in `design-previews/` for approval first.
+4. **coder** (Sonnet): implements the plan and the assets.
+5. **tester** (Sonnet): tests everything in the plan, plus actions, error paths, input edge cases and refresh/persistence, in the running app. It never edits app code.
 
 Subagents can't call each other, so the main session orchestrates. After the coder finishes, run the **`qa-loop`** skill (`.claude/skills/qa-loop/`). It sends the tester's bug reports to the coder and re-tests, looping until all pass. It stops after 5 rounds, or when a bug repeats, and asks the user.
