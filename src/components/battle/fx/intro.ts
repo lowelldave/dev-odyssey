@@ -68,7 +68,8 @@ const SKIP_ON = ['pointerdown', 'mousedown', 'touchstart', 'keydown'] as const;
 
 /**
  * The battle panel is usually taller than the window, so a card that covered all of it would put the fighters below the fold.
- * Fit the card to the part of the panel the player can see (under the sticky top bar), with a floor so it never gets squashed.
+ * Keep the card inside the part of the panel the player can see (under the sticky top bar), and no taller than its fighters
+ * need: they grow with the card's width, so extra height would only be empty space above them.
  */
 function fitToScreen(root: HTMLElement, host: HTMLElement): void {
   const box = host.getBoundingClientRect();
@@ -78,10 +79,11 @@ function fitToScreen(root: HTMLElement, host: HTMLElement): void {
   const seen = window.innerHeight - 8 - (box.top + top);
   root.style.top = `${top}px`;
   root.style.bottom = 'auto';
-  root.style.height = `${Math.min(box.height - top, Math.max(MIN_CARD, seen))}px`;
+  const wanted = box.width * (window.matchMedia('(max-width: 680px)').matches ? 1 : 0.5);
+  root.style.height = `${Math.min(box.height - top, Math.max(MIN_CARD, Math.min(seen, wanted)))}px`;
 }
 /** px */
-const MIN_CARD = 280;
+const MIN_CARD = 240;
 
 export function playIntro(host: HTMLElement, o: IntroOpts): IntroHandle {
   const boss = o.boss;
@@ -114,6 +116,9 @@ export function playIntro(host: HTMLElement, o: IntroOpts): IntroHandle {
   if (o.art.enemy.flip) artR.classList.add('is-flip');
   fitToScreen(root, host);
   host.appendChild(root);
+  // the card is shorter than the battle block: battle-fx.css hides what is below the stage until the panels sweep away
+  host.dataset.intro = '';
+  const uncover = () => delete host.dataset.intro;
 
   const inner = q('.gx-intro-in');
   const seam = q('.gx-seam');
@@ -188,6 +193,7 @@ export function playIntro(host: HTMLElement, o: IntroOpts): IntroHandle {
     gsap.killTweensOf([root, inner, seam, vs, clash, left, right, artL, artR, nameL, nameR, tag, ...sparksHost.children, ...actors].filter(Boolean));
     rest();
     o.restore?.();
+    uncover();
     root.remove();
     resolveDone();
   }
@@ -295,6 +301,7 @@ export function playIntro(host: HTMLElement, o: IntroOpts): IntroHandle {
   }
 
   // 4. the panels sweep away and the fighters take their places
+  tl.call(uncover, [], T.hold);
   tl.call(() => sound('swish', { dir: 'up', len: T.sweep }), [], T.hold);
   tl.to(vs, { opacity: 0, scale: 1.5, duration: 0.14, ease: 'power2.in' }, T.hold);
   tl.to([nameL, nameR], { opacity: 0, duration: 0.12 }, T.hold);

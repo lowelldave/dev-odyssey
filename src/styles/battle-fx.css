@@ -42,6 +42,7 @@
   container-type: inline-size; pointer-events: auto; cursor: pointer;
   --gx-trim: #ffd34d; --gx-trim-deep: #e8a71c;
 }
+.battle[data-intro] > :not(.battle-pin):not(.gx-intro) { visibility: hidden; opacity: 0; }
 .gx-intro.is-boss { --gx-trim: #ff9b3d; --gx-trim-deep: #d4571a; }
 .gx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .gx-intro-in { position: absolute; inset: 0; }
@@ -66,10 +67,11 @@
 .gx-ip-art { position: absolute; display: flex; will-change: transform; }
 .gx-ip-art svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 4px 0 rgba(0,0,0,0.35)); }
 .gx-ip-art.is-flip svg { transform: scaleX(-1); }
-/* portraits fill most of the panel height; the hero is cropped at the waist, names sit in front on a dark band at the foot */
-.gx-ip-l .gx-ip-art { left: 2%; bottom: 0; width: 42%; height: 94%; }
-.gx-ip-r .gx-ip-art { right: 2%; bottom: 0; width: 42%; height: 94%; }
-.gx-intro.is-boss .gx-ip-r .gx-ip-art { width: 46%; height: 96%; }
+/* the hero, cropped at the waist, fills its panel from the foot up; the enemy is shown whole, standing above its name.
+   The card's height follows its width (fitToScreen in fx/intro.ts), so these fill it without empty space on top. */
+.gx-ip-l .gx-ip-art { left: 2%; bottom: 0; width: 46%; height: 94%; }
+.gx-ip-r .gx-ip-art { right: 2%; bottom: 21%; width: 42%; height: 74%; }
+.gx-intro.is-boss .gx-ip-r .gx-ip-art { width: 46%; bottom: 19%; height: 78%; }
 .gx-ip::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(180deg, transparent, rgba(5, 8, 40, 0.62)); pointer-events: none; }
 
 /* names: light, outlined, wrapping. They never shrink below 16 px; long names take a second line. */
@@ -80,7 +82,7 @@
 }
 .gx-ip-l .gx-ip-name { bottom: 9%; left: 5%; align-items: flex-start; }
 .gx-ip-l .gx-ip-name span { color: var(--gx-trim); }
-.gx-ip-r .gx-ip-name { bottom: 9%; right: 5%; align-items: flex-end; text-align: right; }
+.gx-ip-r .gx-ip-name { bottom: 7%; right: 5%; align-items: flex-end; text-align: right; }
 .gx-boss-tag {
   font: 800 clamp(12px, 3.6cqw, 17px)/1 var(--pixel); letter-spacing: 0.18em; padding: 3px 8px 2px; border-radius: 4px;
   background: #d4571a; color: #fff3d6; border: 2px solid #ffcf8a; box-shadow: 0 2px 0 #3a0f06; text-shadow: 0 1px 0 #3a0f06;
@@ -105,18 +107,15 @@
 .gx-intro.is-still .gx-ip, .gx-intro.is-still .gx-ip-art, .gx-intro.is-still .gx-ip-name, .gx-intro.is-still .gx-vs { transform: none !important; }
 
 @media (max-width: 680px) {
-  /* a tall narrow card: the fighters sit at the two ends of the diagonal, VS between them, and each name stands directly
-     under its own fighter (hero low on the left, enemy high on the right) */
-  .gx-ip-l .gx-ip-art { left: 1%; bottom: 14%; width: 52%; height: 36%; }
-  .gx-ip-r .gx-ip-art { right: 1%; top: 4%; bottom: auto; width: 52%; height: 32%; }
-  .gx-intro.is-boss .gx-ip-r .gx-ip-art { width: 54%; height: 34%; top: 3%; }
+  /* a square card: the hero is shown whole here, the enemy stands a little higher, VS between them, both names along the foot */
+  .gx-ip-l .gx-ip-art { left: 1%; bottom: 17%; width: 52%; height: 64%; }
+  .gx-ip-r .gx-ip-art { right: 1%; bottom: 30%; width: 52%; height: 62%; }
   .gx-ip::after { display: none; }
-  .gx-ip-l .gx-ip-name { top: auto; bottom: 8%; left: 4%; max-width: 38%; }
-  /* the enemy panel's left edge slants across the card: keep the name to the right of it, two or three short lines */
-  .gx-ip-r .gx-ip-name { top: 37%; bottom: auto; right: 4%; max-width: 40%; }
-  .gx-intro.is-boss .gx-ip-r .gx-ip-name { top: 38%; }
+  .gx-intro.is-boss .gx-ip-r .gx-ip-art { width: 54%; bottom: 30%; height: 64%; }
+  .gx-ip-l .gx-ip-name { left: 4%; bottom: 6%; max-width: 36%; }
+  .gx-ip-r .gx-ip-name { right: 4%; bottom: 6%; max-width: 50%; }
   .gx-ip-r .gx-ip-name span { font-size: clamp(16px, 4.6cqw, 22px); }
-  .gx-vs, .gx-sparks { top: 57%; }
+  .gx-vs, .gx-sparks { top: 62%; }
   .gx-vs span { -webkit-text-stroke-width: 6px; }
 }
 
