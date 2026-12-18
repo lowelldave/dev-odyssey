@@ -475,31 +475,87 @@ a.chip:hover {
   letter-spacing: 0.12em;
   fill: #4a3218;
 }
-.road-edge {
+/* map roads: dirt trails (components/MapRoads.tsx). Drawn on the ground plane, so widths are in ground units. */
+.trails path {
   fill: none;
-  stroke: #8a6a3f;
-  stroke-width: 18;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.road-fill {
-  fill: none;
-  stroke: #dcbd80;
-  stroke-width: 11;
-  stroke-linecap: round;
+.trail-worn {
+  stroke: #6f7a3a;
+  stroke-opacity: 0.28;
+  stroke-width: 54;
 }
-.road-trail {
-  fill: none;
-  stroke: #3b2a1e;
-  stroke-opacity: 0.35;
-  stroke-width: 5;
-  stroke-dasharray: 1 14;
-  stroke-linecap: round;
+.trail-verge {
+  stroke: #8c6a3e;
+  stroke-width: 32;
 }
-.road-lit .road-fill {
-  stroke: #ffe08a;
+.trails .trail-verge-blobs {
+  fill: #8c6a3e;
 }
-.road-lit .road-trail {
-  stroke-opacity: 0.8;
+.trail-dirt {
+  stroke: #c9a268;
+  stroke-width: 23;
+}
+.trails .trail-dirt-blobs {
+  fill: #c9a268;
+}
+.trail-crown {
+  stroke: #dcbd85;
+  stroke-width: 12;
+}
+.trails .trail-crown-pad {
+  fill: #dcbd85;
+}
+.trail-ruts {
+  stroke: #a47c48;
+  stroke-opacity: 0.75;
+  stroke-width: 2.4;
+  stroke-dasharray: 34 9 16 12;
+}
+.trails .trail-pebbles {
+  fill: #efe3c8;
+  stroke: #7d6340;
+  stroke-width: 1;
+}
+.trail-tufts {
+  stroke: #4f8a35;
+  stroke-width: 3;
+}
+/* not walked yet: a narrow, overgrown footpath */
+.trail-sealed {
+  opacity: 0.5;
+}
+.trail-sealed .trail-worn {
+  stroke-width: 30;
+}
+.trail-sealed .trail-verge {
+  stroke: #57452f;
+  stroke-width: 17;
+}
+.trail-sealed .trail-dirt {
+  stroke: #8a7350;
+  stroke-width: 10;
+  stroke-dasharray: 30 17 12 19;
+}
+.trail-sealed .trail-crown,
+.trail-sealed .trail-verge-blobs,
+.trail-sealed .trail-dirt-blobs,
+.trail-sealed .trail-ruts {
+  display: none;
+}
+.trail-sealed .trail-tufts {
+  stroke: #4a5a35;
+}
+/* the way from the hero to the area under the pointer */
+.trail-lit-glow {
+  stroke: #ffc21a;
+  stroke-width: 44;
+  stroke-opacity: 0.6;
+}
+.trail-lit {
+  stroke: #fff3a6;
+  stroke-width: 16;
 }
 .area {
   cursor: pointer;

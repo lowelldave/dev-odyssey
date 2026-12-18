@@ -3,6 +3,7 @@
  */
 import type { gsap } from 'gsap';
 import type { BattleSound, BattleSoundOpts } from '../../../lib/sound';
+import type { AttackIndex } from './attacks';
 
 export type TL = ReturnType<typeof gsap.timeline>;
 
@@ -87,6 +88,8 @@ export interface PlayOpts {
   big?: boolean;
   /** enemyNormal: the attack plays but costs nothing (training); shows "No damage" */
   noDamage?: boolean;
+  /** which normal attack an enemy turn plays (see attacks.ts: attackFor); 0 or missing is the family's original */
+  attack?: AttackIndex;
 }
 
 /** What a timeline builder may use. Implemented by the controller. */

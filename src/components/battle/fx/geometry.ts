@@ -60,4 +60,7 @@ export const auraSize = (family: Family, boss: boolean): { cx: number; cy: numbe
 
 /** seconds from the start to the impact, per family. The shared beat sheet is 0.26 (normal) and 0.38 (critical). */
 export const IMPACT_NORMAL: Record<Family, number> = { slime: 0.26, specter: 0.26, golem: 0.3, hydra: 0.26, mimic: 0.26, drake: 0.3, imp: 0.4, wraith: 0.3 };
+/** the second attacks that need a longer build-up than the family's first one (the specter's Hallucination: raise, copies, throw) */
+export const IMPACT_NORMAL_2: Partial<Record<Family, number>> = { specter: 0.32 };
+export const IMPACT_CRIT_2: Partial<Record<Family, number>> = { specter: 0.44 };
 export const IMPACT_CRIT: Record<Family, number> = { slime: 0.38, specter: 0.38, golem: 0.42, hydra: 0.38, mimic: 0.38, drake: 0.42, imp: 0.52, wraith: 0.42 };

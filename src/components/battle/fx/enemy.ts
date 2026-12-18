@@ -11,10 +11,12 @@
  * Everything the impact owns (sound, bar, number, flash) is called at `hit`.
  */
 import { gsap } from 'gsap';
-import { GROUND_Y, HERO, HERO_CHEST, HERO_NUM, IMPACT_CRIT, IMPACT_NORMAL, MON, monAt, monCentre, monFront } from './geometry';
-import { C, INK, dust, firewallTile, glow, hitStop, lerp, prime, ring, shake, slash, star, tileSpots } from './fxkit';
+import { GROUND_Y, HERO, HERO_CHEST, HERO_NUM, IMPACT_CRIT, IMPACT_CRIT_2, IMPACT_NORMAL, IMPACT_NORMAL_2, MON, monAt, monCentre, monFront } from './geometry';
+import type { AttackIndex } from './attacks';
+import { C, INK, dust, firewallTile, glow, hitStop, lerp, prime, ring, shake, slash, star, tileSpots, trail } from './fxkit';
 import { heroBrace, heroFall, heroHurt } from './moves';
-import { clonePart, poseTo, probe, restTo, setActorFace, type Actor, type Rot } from './rigs';
+import { attackCount } from './attacks';
+import { bindActor, clonePart, pointInPose, poseTo, probe, restTo, setActorFace, type Actor, type Rot } from './rigs';
 import type { Family, FxContext, Pt, TL } from './types';
 
 export interface EnemyOpts {
@@ -25,6 +27,8 @@ export interface EnemyOpts {
   amount?: number;
   /** the attack plays but costs nothing (training): no bar change, "No damage" instead of a number */
   noDamage?: boolean;
+  /** which normal attack (see attacks.ts); 0 or missing is the family's original */
+  attack?: AttackIndex;
 }
 
 interface Env {
@@ -49,6 +53,10 @@ interface Env {
   mon: SVGGElement;
   cen: Pt;
   a: Actor;
+  /** the attack that plays (0 or 1) */
+  attack: AttackIndex;
+  /** a move that shoves the hero sets how far (stage units) the recoil carries him back */
+  shove?: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -552,6 +560,226 @@ function wraith(e: Env) {
 const MOVES: Record<Family, (e: Env) => void> = { slime, specter, golem, hydra, mimic, drake, imp, wraith };
 
 /* ------------------------------------------------------------------ */
+/* the second attacks of the three quiz-boss families (attacks.ts)     */
+/* ------------------------------------------------------------------ */
+
+/** where a point of a part sits under a pose, wrapper at the origin; the fallback is used where SVG matrices don't exist */
+const spot = (e: Env, d: Rot, part: string, local: Pt, fallback: Pt): Pt => {
+  const p = pointInPose(e.a, abs(e.a, d, e.G), part, local);
+  return p ? { x: p.x, y: p.y } : fallback;
+};
+
+/** a quadratic arc sampled into points (for the trails) */
+const arc = (p0: Pt, p1: Pt, p2: Pt, n = 7): Pt[] =>
+  Array.from({ length: n }, (_, i) => {
+    const u = i / (n - 1);
+    return { x: (1 - u) * (1 - u) * p0.x + 2 * u * (1 - u) * p1.x + u * u * p2.x, y: (1 - u) * (1 - u) * p0.y + 2 * u * (1 - u) * p1.y + u * u * p2.y };
+  });
+
+/**
+ * DRAKE, "Tail Call" (body). It coils low with the tail raised, steps in and turns its back on the hero, and the tail
+ * cracks across him from the tip inward: each tail joint snaps a hair after the one before. A dust arc runs along the ground.
+ */
+function drakeTail(e: Env) {
+  const { c, tl, mon, wind, hit, big, S } = e;
+  const coil: Rot = { body: 7, neckA: 12, neckB: 10, head: 8, jaw: -8, wingF: -20, wingFTip: -18, wingN: -20, wingNTip: -18, tail1: -54, tail2: -42, tail3: -30, tail4: -22, foreFU: -12, foreNU: -12, hindFU: 8, hindNU: 8 };
+  const strike: Rot = { body: -6, neckA: 4, neckB: 6, head: 6, jaw: -4, wingF: -20, wingFTip: -18, wingN: -20, wingNTip: -18, tail1: -30, tail2: -14, tail3: -2, tail4: 14, foreFU: -6, foreNU: -6 };
+  const droop: Rot = { ...strike, tail1: -18, tail2: 4, tail3: 16, tail4: 26 };
+  // the tail tip when whipped straight, turned round (the turn mirrors the model about its own x)
+  const tipRest = spot(e, strike, 'tail4', { x: 18, y: 0 }, { x: MON.x + 20, y: e.cen.y + 6 });
+  const tipCoil = spot(e, coil, 'tail4', { x: 18, y: 0 }, { x: MON.x + 40, y: e.cen.y - 40 });
+  const mirror = (p: Pt): Pt => ({ x: 2 * MON.x - p.x, y: p.y });
+  const X = Math.min(0, e.hp.x - mirror(tipRest).x) + (e.blocked ? 10 : 0);
+  e.dx = X;
+  const tip = { x: mirror(tipRest).x + X, y: mirror(tipRest).y };
+  // the turn takes the middle of the wind-up and the step; the crack is the last 90 ms
+  const crack = hit - 0.09;
+  const turn = Math.max(0.07, crack - wind);
+  // anticipation: crouch, the tail rises behind and curls, the wings flare
+  P(e, coil, 0, wind);
+  tl.to(mon, { x: 8, y: 2, scaleY: 0.94, rotation: 2, duration: wind, ease: 'power2.out' }, 0);
+  // the step in and the turn: a hop, the body spins through its thin edge, lands facing away
+  tl.to(mon, { scaleX: -1, scaleY: 1, rotation: 0, duration: turn, ease: 'power2.inOut' }, wind);
+  tl.to(mon, { x: X, duration: hit - wind, ease: 'power2.out' }, wind);
+  tl.to(mon, { y: -9 * (big ? 1.2 : 1), duration: turn * 0.5, ease: 'power2.out' }, wind);
+  tl.to(mon, { y: 0, duration: turn * 0.5, ease: 'power2.in' }, wind + turn * 0.5);
+  const land = MON.x + X - 10;
+  ring(c, tl, wind + turn, { x: land, y: GROUND_Y + 3, r: 4, ry: 1.6, to: 26 * S, color: '#e8dcc4', dur: 0.22 });
+  tl.call(() => dust(c, land, GROUND_Y + 2, 5 * S, '#d8cdb4'), [], wind + turn);
+  // the crack: the body straightens first, then the tail joints one after the other, tip last
+  P(e, { body: strike.body!, neckA: strike.neckA!, neckB: strike.neckB!, head: strike.head!, jaw: strike.jaw!, wingF: strike.wingF!, wingFTip: strike.wingFTip!, wingN: strike.wingN!, wingNTip: strike.wingNTip!, foreFU: strike.foreFU!, foreNU: strike.foreNU! }, crack - 0.02, 0.1, 'power2.out');
+  const lag = [0, 0.012, 0.024, 0.036];
+  (['tail1', 'tail2', 'tail3', 'tail4'] as const).forEach((n, i) => P(e, { [n]: strike[n]! }, crack + lag[i] - 0.01, hit - crack - lag[i] + 0.01, 'power2.in'));
+  // the tail path as a streak, and the dust arc along the ground (reveals left to right, thickest at the hero)
+  const start: Pt = { x: tipCoil.x < MON.x ? tipCoil.x + X : mirror(tipCoil).x + X, y: mirror(tipCoil).y };
+  trail(c, tl, crack, { pts: arc(start, { x: tip.x + 34, y: Math.min(start.y, tip.y) - 22 }, tip), width: big ? 4.6 : 3.2, color: '#fff7e0', edge: '#e0c890', reveal: hit - crack, hold: 0.03, fade: 0.14 });
+  const gy = GROUND_Y - 1;
+  trail(c, tl, crack - 0.01, { pts: arc({ x: land + 20, y: gy }, { x: (land + tip.x) / 2, y: gy + 5 }, { x: tip.x - 4, y: gy - 1 }, 6), width: big ? 4.6 : 3.4, color: '#efe4cc', edge: '#bfa878', reveal: hit - crack + 0.02, hold: 0.1, fade: 0.28 });
+  for (let i = 0; i < 4; i++) {
+    const x = land - 6 - (i * (land - tip.x)) / 3.4;
+    tl.call(() => dust(c, x, GROUND_Y + 2, (big ? 5 : 3) + (i === 3 ? 2 : 0), '#d8cdb4'), [], crack + i * 0.022);
+  }
+  ring(c, tl, hit, { x: tip.x - 2, y: GROUND_Y + 3, r: 5, ry: 1.8, to: (big ? 34 : 26), color: '#e8dcc4', dur: 0.26 });
+  // after the freeze the tail droops through the dust, then it turns back round and settles
+  goHome(e, (at) => {
+    P(e, droop, at, 0.06, 'power2.out');
+    R(e, at + 0.08, Math.max(0.2, e.end - at - 0.12));
+    ret(e, at + 0.06, Math.max(0.2, e.end - at - 0.08));
+  });
+}
+
+/**
+ * GOLEM, "Force Push" (body). Both arms are drawn back, one heavy step lands, then both fists shove straight in with the whole
+ * torso behind them. A "--force" flag runs ahead of the fists; the hero skids back (see `shove`).
+ */
+function golemPush(e: Env) {
+  const { c, tl, mon, hit, big, S } = e;
+  const T = big ? 0.14 : 0.11;
+  const thrust = hit - T;
+  const wind = Math.min(e.wind, thrust - 0.06);
+  const pull: Rot = { torso: 14, head: 8, armFU: -62, armNU: -70, armFL: 34, armNL: 38, legFU: 18, legNU: -10, footF: -6 };
+  const stepPose: Rot = { ...pull, torso: 4, legFU: 26, legNU: -16, footF: -12 };
+  const shove: Rot = { torso: -15, head: -10, armFU: 74, armNU: 82, armFL: -4, armNL: -2, fistF: -8, fistN: -8, legFU: 22, legNU: -14, footF: -14 };
+  // the near fist leads: it is the one that meets the hero
+  const fistEnd = spot(e, shove, 'fistN', { x: 0, y: 8 }, monAt(e.fam, c.boss, 'front'));
+  const X = Math.min(0, e.hp.x - fistEnd.x + 3) + (e.blocked ? 12 : 0);
+  e.dx = X;
+  e.shove = (big ? 34 : 24) * (e.blocked ? 0.3 : 1);
+  // anticipation: rock back, both arms drawn back, weight on the rear foot
+  P(e, pull, 0, wind);
+  tl.to(mon, { y: c.boss ? -5 : -9, rotation: -4, scaleY: 1.03, x: 6, duration: wind, ease: 'power2.out' }, 0);
+  // the heavy step: the lead leg comes down and the body drops onto it
+  const land = thrust - 0.02;
+  P(e, stepPose, wind, Math.max(0.04, land - wind), 'power3.in');
+  tl.to(mon, { x: X * 0.5, y: 0, rotation: 1, scaleY: 0.95, duration: Math.max(0.04, land - wind), ease: 'power3.in' }, wind);
+  const foot = MON.x + X * 0.5 + monAt(e.fam, c.boss, 'front').x - MON.x;
+  ring(c, tl, land, { x: foot, y: GROUND_Y + 3, r: 4, ry: 1.6, to: 30 * S, color: '#e8dcc4', dur: 0.24 });
+  tl.call(() => dust(c, foot, GROUND_Y + 2, 6 * S, '#d8cdb4'), [], land);
+  // the shove: arms straight out, torso and head behind them, the body drives the last of the distance
+  // the fists are drawn over the hero for the shove (put back when the effect ends)
+  tl.call(() => c.monsterInFront(true), [], thrust);
+  P(e, shove, thrust, T, 'power3.in');
+  tl.to(mon, { x: X, rotation: 3, scaleY: 1, duration: T, ease: 'power2.in' }, thrust);
+  const fy = fistEnd.y;
+  [-7, 7].forEach((dy) => slash(c, tl, thrust + 0.01, { x: fistEnd.x + X + 34, y: fy + dy, angle: 0, len: 22 * (big ? 1.3 : 1), width: 2.2, color: '#eaf0ff', reveal: 0.04, hold: 0.03, fade: 0.08 }));
+  tl.call(() => {
+    const size = big ? 17 : 13;
+    const x0 = e.hp.x + 74;
+    const v = (x0 - e.hp.x) / T;
+    c.burst({ x: x0, y: fy - 18, count: 1, kind: 'text', text: '--force', color: C.gold, speed: [v, v], angle: [180, 180], life: [T, T], size: [size, size] });
+  }, [], thrust);
+  // the impact: a tall shockwave in front of the fists
+  ring(c, tl, hit, { x: e.hp.x + 6, y: e.hp.y, r: 5, ry: 18, to: big ? 20 : 15, color: '#eaf0ff', dur: 0.24, width: 2.8 });
+  tl.call(() => dust(c, e.hp.x + 6, GROUND_Y, 5 * S, '#d8cdb4'), [], hit);
+  goHome(e);
+}
+
+/** a ghost orb: the real one is solid with a dark outline, the false ones are thin and see-through */
+function ghostOrb(c: FxContext, p: Pt, r: number, real: boolean): SVGGElement {
+  const g = c.svg('g', { opacity: 0, 'data-orb': real ? 'real' : 'fake' }, 'front');
+  c.svg('circle', { r: r * 1.9, fill: real ? 'rgba(207,230,255,0.5)' : 'rgba(207,230,255,0.18)' }, undefined, g);
+  c.svg('circle', real ? { r, fill: '#f4f9ff', stroke: INK, 'stroke-width': 1.7 } : { r, fill: 'rgba(240,247,255,0.4)', stroke: 'rgba(200,225,255,0.9)', 'stroke-width': 1, 'stroke-dasharray': '3 2' }, undefined, g);
+  if (real) c.svg('circle', { r: r * 0.45, fill: '#ffffff' }, undefined, g);
+  gsap.set(g, { x: p.x, y: p.y });
+  return g;
+}
+
+/** a pale copy of the whole specter, its own joints, drawn as a free prop (removed with the effect's other props) */
+function ghostCopy(e: Env, off: Pt, k: number): { a: Actor; outer: SVGGElement } {
+  const outer = e.c.svg('g', { opacity: 0, 'data-ghost': 1 }, 'front');
+  // a pale glow behind it keeps the see-through body from looking dark on the dark stage
+  const b = e.a.rig.bounds;
+  e.c.svg('ellipse', { cx: MON.x + (b.x0 + b.x1) / 2, cy: MON.feetY + (b.y0 + b.y1) / 2, rx: (b.x1 - b.x0) * 0.46, ry: (b.y1 - b.y0) * 0.5, fill: 'url(#gx-g-blue)' }, undefined, outer);
+  const node = e.a.root.cloneNode(true) as SVGGElement;
+  node.removeAttribute('data-variant');
+  node.removeAttribute('style');
+  node.removeAttribute('display');
+  outer.appendChild(node);
+  const a = bindActor(outer, node, e.a.rig);
+  node.querySelectorAll('[data-part="shadow"]').forEach((s) => s.setAttribute('display', 'none'));
+  // the clone is a picture, not a model: nothing may find it as a part
+  node.querySelectorAll('[data-part],[data-slot],[data-face]').forEach((n) => {
+    n.removeAttribute('data-part');
+    n.removeAttribute('data-slot');
+  });
+  gsap.set(outer, { x: off.x, y: off.y, scale: k, svgOrigin: `${MON.x} ${MON.feetY}`, opacity: 0 });
+  return { a, outer };
+}
+
+/**
+ * SPECTER, "Hallucination" (ranged). It raises both hands and an orb gathers between them; two pale false copies flicker in
+ * beside it; all three throw. Only the real orb reaches the hero: the copies' orbs thin out and vanish before contact.
+ */
+function specterHallucination(e: Env) {
+  const { c, tl, mon, hit, big, S } = e;
+  const T = big ? 0.15 : 0.11;
+  const launch = hit - T;
+  const toss = 0.05;
+  const wind = Math.min(e.wind, launch - toss - 0.04);
+  // it never moves toward the hero: a blocked orb only rocks it back a few units
+  e.dx = -38 * S + 5;
+  const raise: Rot = { body: 8, hood: 12, armFU: 100, armNU: 106, armFL: 10, armNL: 12, clawF: -10, clawN: -10, tail1: 12, tail2: 14, tail3: 16 };
+  const throwP: Rot = { body: -14, hood: -10, armFU: 58, armNU: 66, armFL: -6, armNL: -4, clawF: -20, clawN: -20, tail1: -12, tail2: -16, tail3: -18 };
+  const rise = big ? -12 : -8;
+  // anticipation: it floats up, leans back, both hands lift
+  P(e, raise, 0, wind);
+  tl.to(mon, { y: rise, rotation: 2, duration: wind, ease: 'power2.out' }, 0);
+  const pr = spot(e, raise, 'clawF', { x: 0, y: 10 }, { x: e.cen.x - 24, y: e.cen.y - 40 });
+  const pt = spot(e, throwP, 'clawF', { x: 0, y: 10 }, { x: e.cen.x - 44, y: e.cen.y - 10 });
+  const target: Pt = { x: e.hp.x + 2, y: e.hp.y };
+  const r = (big ? 7.5 : 6) * (c.boss ? 1.15 : 1);
+  // two smaller copies stand in front of it, a step apart, their hands at their own heights
+  const copies: Array<{ off: Pt; k: number; at: number; aim: number }> = [
+    { off: { x: -62, y: 0 }, k: 0.8, at: Math.max(0.05, wind - 0.1), aim: 14 },
+    { off: { x: -98, y: 0 }, k: 0.66, at: Math.max(0.07, wind - 0.06), aim: -14 },
+  ];
+  // where a point of the real specter ends up on a copy
+  const onCopy = (p: Pt, cp: { off: Pt; k: number }): Pt => ({ x: MON.x + (p.x - MON.x) * cp.k + cp.off.x, y: MON.feetY + (p.y - MON.feetY) * cp.k + cp.off.y });
+  const orbs: Array<{ g: SVGGElement; from: Pt; real: boolean; aim: number; hand: Pt }> = [];
+  const real = ghostOrb(c, pr, r, true);
+  orbs.push({ g: real, from: pt, real: true, aim: 0, hand: pr });
+  copies.forEach((cp) => {
+    const ghost = ghostCopy(e, cp.off, cp.k);
+    // the copy raises its hands where it stands, flickers in (three steps, low contrast), throws with the others and thins out
+    poseTo(tl, ghost.a, { rot: abs(ghost.a, raise, e.G) }, 0, wind, 'power2.out');
+    poseTo(tl, ghost.a, { rot: abs(ghost.a, throwP, e.G) }, launch - toss, toss, 'power2.in');
+    tl.set(ghost.outer, { opacity: 0.55 }, cp.at);
+    tl.set(ghost.outer, { opacity: 0.16 }, cp.at + 0.03);
+    tl.set(ghost.outer, { opacity: 0.5 }, cp.at + 0.06);
+    // the copies go with their orbs, one flicker and gone just before the real orb lands
+    tl.set(ghost.outer, { opacity: 0.3 }, hit - 0.09);
+    tl.to(ghost.outer, { opacity: 0, duration: 0.06, ease: 'power1.in' }, hit - 0.075);
+    const go = ghostOrb(c, onCopy(pr, cp), r * 0.8, false);
+    orbs.push({ g: go, from: onCopy(pt, cp), real: false, aim: cp.aim, hand: onCopy(pr, cp) });
+  });
+  // the throw: the arms swing through, the body leans in, and every orb follows its hand then flies
+  P(e, throwP, launch - toss, toss, 'power2.in');
+  tl.to(mon, { y: rise * 0.5, rotation: -3, x: -6, duration: toss, ease: 'power2.in' }, launch - toss);
+  glow(c, tl, 0.02, { x: pr.x, y: pr.y, rx: 14 * (big ? 1.3 : 1), ry: 14 * (big ? 1.3 : 1), tone: 'blue', peak: 0.7, dur: wind + 0.08, from: 0.3, to: 1 });
+  orbs.forEach((o) => {
+    tl.fromTo(o.g, { opacity: 0, scale: 0.2 }, { opacity: o.real ? 1 : 0.8, scale: 1, duration: Math.max(0.05, wind - 0.02), ease: 'power2.out', immediateRender: false }, 0.02);
+    tl.to(o.g, { x: o.from.x, y: o.from.y, duration: toss, ease: 'power2.in' }, launch - toss);
+    const to: Pt = { x: target.x, y: target.y + o.aim };
+    tl.to(o.g, { x: to.x, y: to.y, duration: T, ease: 'power1.in' }, launch);
+    if (o.real) {
+      tl.set(o.g, { opacity: 0 }, hit);
+    } else {
+      // the false orbs thin out in flight and are gone 45 ms before contact, a good third of the way short of the hero
+      const gone = hit - 0.045;
+      const fadeAt = launch + T * 0.1;
+      const along = (gone - launch) / T;
+      tl.to(o.g, { opacity: 0, scale: 0.5, duration: gone - fadeAt, ease: 'power1.in' }, fadeAt);
+      tl.call(() => c.burst({ x: o.from.x + (to.x - o.from.x) * along, y: o.from.y + (to.y - o.from.y) * along, count: 2, kind: 'text', text: '?', color: '#e8f0ff', speed: [10, 28], angle: [-120, -60], life: [0.2, 0.3], size: [9, 11] }), [], gone);
+    }
+  });
+  tl.call(() => c.burst({ x: e.hp.x, y: e.hp.y, count: big ? 8 : 4, kind: 'dot', color: ['#eaf4ff', '#bcd8ff', '#ffffff'], speed: [60, 150], angle: [-200, -100], life: [0.2, 0.34], size: [2, 3.6], gravity: 60 }), [], hit);
+  ring(c, tl, hit, { x: e.hp.x, y: e.hp.y, r: 4, to: (big ? 26 : 18) * S / 1.2, color: '#eaf4ff', dur: 0.22 });
+  goHome(e);
+}
+
+const MOVES2: Partial<Record<Family, (e: Env) => void>> = { drake: drakeTail, golem: golemPush, specter: specterHallucination };
+
+/* ------------------------------------------------------------------ */
 /* the shared impact                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -574,9 +802,9 @@ function hurtImpact(e: Env, o: EnemyOpts) {
   glow(c, tl, hit, { x: HERO_CHEST.x + 4, y: HERO_CHEST.y, rx: 26, ry: 36, tone: 'hurt', peak: 0.9, dur: 0.22 });
   star(c, tl, hit, { x: e.hp.x, y: e.hp.y, size: big ? 15 : 9, color: '#fff3b0' });
   if (o.ko) {
-    heroFall(c, tl, hit, stop);
+    heroFall(c, tl, hit, stop, e.shove ?? 0);
     tl.call(() => dust(c, HERO.x - 6, GROUND_Y + 4, 8, '#e8dcc4'), [], hit + stop + 0.4);
-  } else heroHurt(c, tl, hit, big, stop);
+  } else heroHurt(c, tl, hit, big, stop, e.shove ?? 0);
   if (big) shake(c, tl, hit + stop, 6, 0.2);
 }
 
@@ -615,7 +843,7 @@ function blockImpact(e: Env) {
     spots.forEach((p) => c.burst({ x: p.x, y: p.y, count: big ? 4 : 2, kind: 'shard', color: [C.ice, C.blue, '#fff'], speed: [60, big ? 190 : 130], angle: [0, 360], life: [0.35, 0.55], size: [2.5, big ? 5.5 : 4], gravity: 200, spin: [-420, 420] }));
   }, [], s0);
   // the hero braces behind the wall and is pushed a hair, nothing more
-  heroBrace(c, tl, hit, big, stop);
+  heroBrace(c, tl, hit, big, stop, e.shove ?? 0);
   if (big) shake(c, tl, s0, 3.5, 0.18);
 }
 
@@ -627,7 +855,9 @@ export function buildEnemy(c: FxContext, o: EnemyOpts): TL {
   const big = o.big;
   const fam = c.family;
   const wind = big ? 0.22 : 0.14;
-  const hit = (big ? IMPACT_CRIT : IMPACT_NORMAL)[fam];
+  // the second attack only exists for a boss of drake, golem or specter; anything else plays its one attack
+  const attack: AttackIndex = o.attack === 1 && attackCount(fam, c.boss) === 2 ? 1 : 0;
+  const hit = (attack === 1 ? (big ? IMPACT_CRIT_2 : IMPACT_NORMAL_2)[fam] : undefined) ?? (big ? IMPACT_CRIT : IMPACT_NORMAL)[fam];
   const stop = o.blocked ? (big ? 0.1 : 0.07) : big ? 0.1 : 0.05;
   const end = o.blocked ? (big ? 1.0 : 0.7) : big ? 1.0 : 0.6;
   const blockShift = o.blocked ? 12 : 0;
@@ -642,6 +872,7 @@ export function buildEnemy(c: FxContext, o: EnemyOpts): TL {
     mon: c.refs.monster,
     cen: monCentre(fam, c.boss),
     a: c.mon,
+    attack,
   };
 
   // an enemy critical comes out of a charge: the aura winds up with the monster and is spent at the hit
@@ -651,7 +882,7 @@ export function buildEnemy(c: FxContext, o: EnemyOpts): TL {
     tl.call(() => c.endCharge(), [], hit);
   }
 
-  MOVES[fam](e);
+  (attack === 1 ? MOVES2[fam] ?? MOVES[fam] : MOVES[fam])(e);
   if (o.blocked) blockImpact(e);
   else hurtImpact(e, o);
 

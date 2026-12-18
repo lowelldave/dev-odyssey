@@ -13,6 +13,7 @@ import './styles.css';
 import './styles/jrpg.css';
 import './styles/game.css';
 import './styles/battle-rules.css';
+import './styles/battle-layout.css';
 import './styles/battle-fx.css';
 
 if (import.meta.env.DEV) {

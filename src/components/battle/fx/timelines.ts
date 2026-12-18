@@ -753,17 +753,17 @@ export function build(c: FxContext, id: EffectId, o: PlayOpts, reducedMotion: bo
     case 'heroCrit':
       return heroCrit(c, o);
     case 'enemyNormal':
-      return buildEnemy(c, { big: false, blocked: false, amount: o.amount, noDamage: o.noDamage });
+      return buildEnemy(c, { big: false, blocked: false, amount: o.amount, noDamage: o.noDamage, attack: o.attack });
     case 'enemyCrit':
-      return buildEnemy(c, { big: true, blocked: false, amount: o.amount });
+      return buildEnemy(c, { big: true, blocked: false, amount: o.amount, attack: o.attack });
     case 'charge':
       return charge(c);
     case 'shieldDeploy':
       return shieldDeploy(c);
     case 'shieldBlock':
-      return buildEnemy(c, { big: false, blocked: true });
+      return buildEnemy(c, { big: false, blocked: true, attack: o.attack });
     case 'shieldBlockCrit':
-      return buildEnemy(c, { big: true, blocked: true });
+      return buildEnemy(c, { big: true, blocked: true, attack: o.attack });
     case 'potion':
       return drink(c, o, false);
     case 'ether':
@@ -771,7 +771,7 @@ export function build(c: FxContext, id: EffectId, o: PlayOpts, reducedMotion: bo
     case 'finish':
       return finish(c, o);
     case 'heroKo':
-      return buildEnemy(c, { big: !!o.big, blocked: false, ko: true, amount: o.amount });
+      return buildEnemy(c, { big: !!o.big, blocked: false, ko: true, amount: o.amount, attack: o.attack });
     case 'victory':
       return victory(c);
     case 'monHit':

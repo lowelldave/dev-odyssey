@@ -1,0 +1,44 @@
+/* ================================================================
+   Battle layout: the stage stays pinned under the top bar, so attacks play in view while the player reads and answers.
+   --stage-h is the one place the stage height is set.
+   ================================================================ */
+:root { --hud-h: 59px; --stage-h: 220px; }
+@media (max-height: 900px) { :root { --stage-h: 180px; } }
+@media (max-width: 680px) { :root { --stage-h: 140px; } }
+@media (max-width: 680px) and (max-height: 760px), (max-height: 640px) { :root { --stage-h: 104px; } }
+
+.battle-pin { position: relative; }
+.battle .battle-pin > .battle-stage { height: var(--stage-h); }
+
+/* new questions and focused buttons stop below the top bar... */
+html:has(.battle-pin) { scroll-padding-top: calc(var(--hud-h) + 10px); }
+
+/* too short to pin (a phone on its side, high zoom): the stage scrolls with the page */
+@media (min-height: 481px) {
+  /* under the intro card (z-index 8) */
+  .battle-pin { position: sticky; top: var(--hud-h); z-index: 5; }
+  /* ...and below the pinned stage, not behind it */
+  html:has(.battle-pin) { scroll-padding-top: calc(var(--hud-h) + var(--stage-h) + 32px); }
+}
+
+/* slim HP strip: hangs below the stage without moving the page; shown only while the full plates are out of sight */
+.pin-hp {
+  position: absolute; left: 0; right: 0; top: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  height: 24px; padding: 0 8px; align-items: center; box-sizing: border-box;
+  color: #fff; background: #1a1228; border-radius: 0 0 6px 6px; font: 700 12px/1 var(--pixel);
+}
+.pin-hp-one { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pin-hp-name { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pin-hp-bar { flex: 1 1 0; min-width: 24px; height: 8px; overflow: hidden; border-radius: 2px; background: #463a5e; }
+.pin-hp-bar > span { display: block; height: 100%; background: #4cc26a; transform-origin: 0 50%; transition: transform 200ms ease-out; }
+.pin-hp-one.is-foe .pin-hp-bar > span { background: #f0554b; }
+.pin-hp-num { flex: none; }
+@media (prefers-reduced-motion: reduce) { .pin-hp-bar > span { transition: none; } }
+
+/* a short title sheet, so the fight starts near the top of the screen */
+.battle-page .quest-head { padding-top: 14px; padding-bottom: 12px; }
+.battle-page .quest-head .eyebrow { margin: 0 0 2px; }
+.battle-page .quest-head h1 { margin: 0; font-size: clamp(1.5rem, 3.4vw, 2rem); }
+
+/* the paper's wax seal hangs over the top right corner: keep the flee prompt's text and buttons clear of it */
+@media (max-width: 680px) { .battle-page .flee-confirm { padding-right: 44px; } }

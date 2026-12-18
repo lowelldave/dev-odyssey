@@ -4,6 +4,7 @@ import { Bar, ChestBody, SaveCrystalBody, ShopLandmarkBody } from '../components
 import MapMenu from '../components/menu/MapMenu';
 import ShopWindow from '../components/menu/ShopWindow';
 import BottomSheet from '../components/ui/BottomSheet';
+import MapRoads, { buildTrails, signpostSpots } from '../components/MapRoads';
 import PartyPanel from '../components/PartyPanel';
 import { isBackupDue } from '../lib/save';
 import { CHEST_CLOSED } from '../store';
@@ -14,6 +15,7 @@ import {
   Hero,
   LANDMARK_HEIGHT,
   SCREEN,
+  WORLD,
   WS,
   continentPath,
   corruptKind,
@@ -22,7 +24,9 @@ import {
   layoutPositions,
   project,
   scatterDecorations,
+  unproject,
 } from '../components/Overworld';
+import { type RoadNetwork, buildRoads, findRoute, sampleRoad } from '../lib/roads';
 import { sfx } from '../lib/sound';
 import { useMerchant } from '../lib/useMerchant';
 import { ISLANDS, ISLAND_MAP, REGIONS } from '../data';
@@ -76,32 +80,26 @@ const STATE_LABEL: Record<IslandState, string> = {
   complete: 'Cleared',
 };
 
-/** Road between two areas: a gentle curve in world space, sampled and projected. */
-function roadPath(a: Island, b: Island) {
-  const { x: x1, y: y1 } = POS[a.id];
-  const { x: x2, y: y2 } = POS[b.id];
-  const mx = (x1 + x2) / 2 + (y2 - y1) * 0.14;
-  const my = (y1 + y2) / 2 - (x2 - x1) * 0.14;
-  const world: { x: number; y: number }[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
-    world.push({
-      x: (1 - t) ** 2 * x1 + 2 * (1 - t) * t * mx + t ** 2 * x2,
-      y: (1 - t) ** 2 * y1 + 2 * (1 - t) * t * my + t ** 2 * y2,
-    });
-  }
-  const d = world
-    .map((p, i) => {
-      const s = project(p.x, p.y);
-      return `${i ? 'L' : 'M'}${s.x.toFixed(1)},${s.y.toFixed(1)}`;
-    })
-    .join(' ');
-  return { d, world };
+/** The road network between areas and their prerequisites (ground units: screen x, doubled screen y). */
+const ground = (p: { x: number; y: number }) => ({ x: p.x, y: p.y * 2 });
+let roadCache: { net: RoadNetwork; trails: ReturnType<typeof buildTrails>; posts: RoadNetwork['junctions'] } | undefined;
+/** Worked out once, when the map first opens (the layout never changes). */
+function roads() {
+  if (roadCache) return roadCache;
+  const places = Object.fromEntries(Object.entries(SP).map(([id, p]) => [id, ground({ x: p.x, y: p.y - 10 })]));
+  const net = buildRoads({
+    places,
+    links: ISLANDS.flatMap((island) => island.requires.filter((id) => ISLAND_MAP[id]).map((from) => ({ from, to: island.id }))),
+    width: W,
+    height: H * 2,
+    onLand: (p) => {
+      const w = unproject(p.x, p.y / 2);
+      return w.x > 150 && w.y > 150 && w.x < WORLD.W - 150 && w.y < WORLD.H - 150;
+    },
+    blocks: [{ ...ground(SHOP_SP), r: 120 }],
+  });
+  return (roadCache = { net, trails: buildTrails(net), posts: signpostSpots(net, Object.values(places)) });
 }
-
-const ROADS = ISLANDS.flatMap((island) =>
-  island.requires.filter((id) => ISLAND_MAP[id]).map((id) => ({ from: ISLAND_MAP[id], to: island, ...roadPath(ISLAND_MAP[id], island) })),
-);
 
 /** The area the hero is working through: quests cleared out of its total, and what's next. */
 function AreaProgress({ island, completed, nextTitle }: { island: Island; completed: Completed; nextTitle: string }) {
@@ -210,6 +208,9 @@ function MapView({ heroAt, onShop, onMerchant }: { heroAt: Island; onShop: () =>
   const [hover, setHover] = useState<string | null>(null);
 
   const states = useMemo(() => Object.fromEntries(ISLANDS.map((i) => [i.id, islandState(completed, i)])), [completed]);
+  // pointing at an area lights the way there from where the hero stands
+  const route = useMemo(() => (hover ? findRoute(roads().net, heroAt.id, hover) : []), [hover, heroAt.id]);
+  const roadOpen = useCallback((id: string) => states[id] === 'complete', [states]);
   const infos = useMemo(() => Object.fromEntries(ISLANDS.map((i) => [i.id, sceneInfo(i, completed)])), [completed]);
 
   const decorations = useMemo(() => {
@@ -217,7 +218,7 @@ function MapView({ heroAt, onShop, onMerchant }: { heroAt: Island; onShop: () =>
     const avoid: { x: number; y: number; r: number }[] = ISLANDS.map((i) => ({ ...POS[i.id], r: 235 }));
     // labels sit below each area on screen, which is +x/+y in world space
     for (const i of ISLANDS) avoid.push({ x: POS[i.id].x + 150, y: POS[i.id].y + 150, r: 130 });
-    for (const r of ROADS) for (const p of r.world) avoid.push({ ...p, r: 46 });
+    for (const r of roads().net.segments) for (const p of sampleRoad(r.pts, 48)) avoid.push({ ...unproject(p.x, p.y / 2), r: 52 });
     for (const l of REGION_LABELS) avoid.push({ x: l.x, y: l.y, r: 260 });
     avoid.push({ ...SHOP_WORLD, r: 160 });
     return scatterDecorations(
@@ -530,22 +531,7 @@ function MapView({ heroAt, onShop, onMerchant }: { heroAt: Island; onShop: () =>
         </g>
 
         {/* roads */}
-        {ROADS.map((r) => {
-          const open = states[r.from.id] === 'complete';
-          const lit = hover === r.to.id || hover === r.from.id;
-          return (
-            <g key={`${r.from.id}-${r.to.id}`} aria-hidden className={`road ${open ? 'road-open' : 'road-sealed'} ${lit ? 'road-lit' : ''}`}>
-              {open ? (
-                <>
-                  <path d={r.d} className="road-edge" />
-                  <path d={r.d} className="road-fill" />
-                </>
-              ) : (
-                <path d={r.d} className="road-trail" />
-              )}
-            </g>
-          );
-        })}
+        <MapRoads trails={roads().trails} junctions={roads().net.junctions} posts={roads().posts} isOpen={roadOpen} route={route} />
 
         {/* scenery */}
         <Scenery decorations={decorations} indices={visibleDecos} infos={infos} />

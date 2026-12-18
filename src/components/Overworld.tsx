@@ -58,7 +58,7 @@ const REGION_BOX = Object.fromEntries(
  * Natural-looking layout: every area is nudged by a fixed pseudo-random amount
  * (same on every visit), then nearby areas are pushed apart so labels never collide.
  */
-const unproject = (sx: number, sy: number) => {
+export const unproject = (sx: number, sy: number) => {
   const d = (sx - OX) / KX; // x - y
   const s = (sy - OY) / KY; // x + y
   return { x: (s + d) / 2, y: (s - d) / 2 };

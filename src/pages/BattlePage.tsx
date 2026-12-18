@@ -35,6 +35,19 @@ export default function BattlePage() {
     };
   }, []);
 
+  // the stage is pinned under the top bar, whose height changes when its chips wrap (battle-layout.css reads --hud-h)
+  useEffect(() => {
+    const hud = document.querySelector<HTMLElement>('.hud');
+    if (!hud) return;
+    const root = document.documentElement.style;
+    const watch = new ResizeObserver(() => root.setProperty('--hud-h', `${hud.offsetHeight}px`));
+    watch.observe(hud);
+    return () => {
+      watch.disconnect();
+      root.removeProperty('--hud-h');
+    };
+  }, []);
+
   if (!island || !quest || quest.checkpoint.type !== 'quiz') return <Navigate to={island ? `/island/${island.id}` : '/'} replace />;
   const lesson = `/island/${island.id}/quest/${quest.id}`;
   if (!isQuestUnlocked(completed, island, index) || !valid) return <Navigate to={lesson} replace />;

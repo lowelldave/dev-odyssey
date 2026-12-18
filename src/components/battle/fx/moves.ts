@@ -9,7 +9,8 @@ import { HERO_POSES } from '../models/poses';
 import { HERO_RIG } from '../models/rig';
 import { mirrorLegs, poseTo, setActorFace, type PoseSpec, type Rot } from './rigs';
 import { probe } from './rigs';
-import { heroAt } from './geometry';
+import { GROUND_Y, HERO, heroAt } from './geometry';
+import { dust } from './fxkit';
 import { HERO_REST_POS } from './rigs';
 import type { FxContext, Pt, TL } from './types';
 
@@ -108,9 +109,18 @@ export function heroHome(c: FxContext, tl: TL, at: number, dur: number, ease = '
  * The hero is hit. The face changes on the impact frame; after the freeze the body snaps back (hips, head and hair
  * whip), then recovers through the guard into the idle pose.
  */
-export function heroHurt(c: FxContext, tl: TL, hit: number, big: boolean, stop: number): void {
+export function heroHurt(c: FxContext, tl: TL, hit: number, big: boolean, stop: number, push = 0): void {
   faceAt(c, tl, hit, 'hurt');
   const r0 = hit + stop;
+  if (push > 0) {
+    // shoved a short way (the golem's Force Push): he skids back, dust at his heels, then walks back to his mark
+    travel(c, tl, { x: -push }, r0, 0.09, 'power3.out');
+    tl.call(() => dust(c, HERO.x - push * 0.6, GROUND_Y + 4, big ? 6 : 4, '#e8dcc4'), [], r0 + 0.02);
+    full(tl, c, HP.guard, r0 + 0.1, big ? 0.14 : 0.1, 'power2.out');
+    travel(c, tl, { x: 0 }, r0 + 0.12, big ? 0.24 : 0.2, 'power2.out');
+    heroHome(c, tl, r0 + (big ? 0.3 : 0.24), 0.12, 'power2.out');
+    return;
+  }
   full(tl, c, HP.hit, r0, 0.05, 'power2.out');
   travel(c, tl, { x: big ? -16 : -8 }, r0, 0.06, 'power2.out');
   full(tl, c, HP.guard, r0 + 0.07, big ? 0.14 : 0.1, 'power2.out');
@@ -119,26 +129,26 @@ export function heroHurt(c: FxContext, tl: TL, hit: number, big: boolean, stop: 
 }
 
 /** the shield brace: the hero ducks behind the wall and the blow pushes him back a hair */
-export function heroBrace(c: FxContext, tl: TL, hit: number, big: boolean, stop: number): void {
+export function heroBrace(c: FxContext, tl: TL, hit: number, big: boolean, stop: number, push = 0): void {
   const r0 = hit + stop;
   full(tl, c, { rot: { ...HP.guard.rot, torso: 14, head: 4, upperArmL: -75, lowerArmL: -55, cape: 22, capeTail: 30 }, pos: { pelvis: [-3, 6] } }, hit - 0.06, 0.06, 'power2.out');
-  travel(c, tl, { x: -3 }, r0, 0.05, 'power2.out');
-  travel(c, tl, { x: 0 }, r0 + 0.05, 0.14, 'power2.out');
+  travel(c, tl, { x: -3 - push }, r0, 0.05, 'power2.out');
+  travel(c, tl, { x: 0 }, r0 + 0.05, 0.14 + push * 0.01, 'power2.out');
   heroHome(c, tl, r0 + (big ? 0.3 : 0.18), 0.16, 'power2.inOut');
 }
 
 /** the staged knockout fall: hit, buckle to a kneel, topple, lie. It ends in the knocked-out pose (the battle is over). */
-export function heroFall(c: FxContext, tl: TL, hit: number, stop: number): void {
+export function heroFall(c: FxContext, tl: TL, hit: number, stop: number, push = 0): void {
   faceAt(c, tl, hit, 'hurt');
   const r0 = hit + stop;
   full(tl, c, HP.hit, r0, 0.05, 'power2.out');
-  travel(c, tl, { x: -12 }, r0, 0.08, 'power2.out');
+  travel(c, tl, { x: -12 - push * 0.5 }, r0, 0.08, 'power2.out');
   const k = r0 + 0.06;
   full(tl, c, HP.kneel, k, 0.18, 'power2.in');
   faceAt(c, tl, k + 0.1, 'ko');
   full(tl, c, HP.knockedOut, k + 0.2, 0.28, 'power2.in');
   // he lies on the ground the monster stands on (its feet are 8 units lower than the hero's standing feet)
-  travel(c, tl, { x: -22, y: 8 }, k + 0.2, 0.28, 'power2.out');
+  travel(c, tl, { x: -22 - push * 0.5, y: 8 }, k + 0.2, 0.28, 'power2.out');
   tl.call(() => {
     c.state.heroKo = true;
   }, [], k + 0.2);

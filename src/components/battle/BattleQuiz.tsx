@@ -33,6 +33,7 @@ import DefeatModal from './DefeatModal';
 import InlineText from '../ui/InlineText';
 import StatBar from '../ui/StatBar';
 import BattleStage from './BattleStage';
+import { attackFor } from './fx/attacks';
 import { type BarsApi, type BattleFxApi, type EffectId, type PlayOpts, useBattleFx } from './useBattleFx';
 
 type Phase = 'loading' | 'asking' | 'resolved' | 'defeated' | 'failed' | 'won' | 'trained';
@@ -51,6 +52,34 @@ const letters = ['A', 'B', 'C', 'D', 'E', 'F'];
  * A quiz as a battle: n questions are drawn from the quest pool, each wrong answer costs persistent HP,
  * hints cost MP. Pass/fail uses the shared `quizPasses`; the battle never records anything if it is abandoned.
  */
+/** scrolls the question into view, below the pinned stage */
+function showQuestion() {
+  const el = document.querySelector<HTMLElement>('.battle-q');
+  if (!el) return;
+  el.scrollIntoView({ block: 'nearest' });
+  // a question taller than the space left would keep its end in view: show its start instead
+  const clear = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  if (el.getBoundingClientRect().top < clear - 1) el.scrollIntoView({ block: 'start' });
+}
+
+/** H works from anywhere on the page: brings the hint it opened into view once it has rendered */
+function showHint() {
+  requestAnimationFrame(() => document.querySelector('.battle .jr-hint-card')?.scrollIntoView({ block: 'nearest' }));
+}
+
+/** one fighter's HP in the slim strip under the pinned stage */
+function PinHp({ name, value, text, max, foe }: { name: string; value: number; text?: number; max: number; foe?: boolean }) {
+  return (
+    <span className={`pin-hp-one ${foe ? 'is-foe' : ''}`}>
+      <span className="pin-hp-name">{name}</span>
+      <span className="pin-hp-bar">
+        <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, value / max))})` }} />
+      </span>
+      <span className="pin-hp-num">{Math.round(text ?? value)}</span>
+    </span>
+  );
+}
+
 export default function BattleQuiz({
   island,
   quest,
@@ -174,6 +203,9 @@ export default function BattleQuiz({
   const [deployed, setDeployed] = useState(false);
   // set on the first answer of a question so several clicks in one tick count once
   const resolving = useRef(false);
+  // enemy attacks so far in this battle (charged, blocked, knockout and training ones included). It picks which attack a two-attack
+  // boss plays. Only touched in event handlers and begin(), never in render, so StrictMode and re-renders can't advance it. Not persisted.
+  const enemyTurns = useRef(0);
   const [introing, setIntroing] = useState(true);
   const [introKey, setIntroKey] = useState(0);
   const [introWaited, setIntroWaited] = useState(false);
@@ -297,6 +329,7 @@ export default function BattleQuiz({
     setLastMiss(0);
     // a fresh battle on a fresh stage (the page is keyed per battle): intro first, then the shield deploys
     resolving.current = false;
+    enemyTurns.current = 0;
     setTrainedPassed(false);
     setIntroing(true);
     setIntroKey((k) => k + 1);
@@ -383,10 +416,11 @@ export default function BattleQuiz({
   const fleeWasOpen = useRef(false);
   useEffect(() => {
     if (fleeAsk) {
-      keepRef.current?.focus({ preventScroll: true });
+      keepRef.current?.focus(); // scrolls: the prompt sits above the pinned stage
     } else if (fleeWasOpen.current) {
       const answer = document.querySelector<HTMLElement>('.answers [tabindex="0"]') ?? document.querySelector<HTMLElement>('.answers button:not([disabled])');
       answer?.focus({ preventScroll: true });
+      showQuestion();
     }
     fleeWasOpen.current = fleeAsk;
   }, [fleeAsk]);
@@ -411,11 +445,13 @@ export default function BattleQuiz({
       useStore.getState().noteFreeHint(island.id);
       sfx('hint');
       setAnnounce(`Hint: ${q.hint}`);
+      showHint();
       return;
     }
     if (buyHint(hintKey) === 'ok') {
       sfx('hint');
       setAnnounce(`Hint: ${q.hint}`);
+      showHint();
     }
   }, [q, phase, hintKey, buyHint, training, freeHints, island.id]);
 
@@ -553,13 +589,15 @@ export default function BattleQuiz({
       return;
     }
     setCombo(0);
+    // every enemy attack counts once; the n-th one of the battle picks the boss's attack (visual only)
+    const attack = attackFor(foe.family, foe.boss, enemyTurns.current++);
     if (training) {
       // the monster still strikes, but nothing is lost and nothing is recorded as an attempt
       cue('hurt');
       setLastMiss(0);
       setMissed((m) => [...m, idx]);
       // the monster's normal attack plays and says "No damage"; the bar is untouched
-      void runFx('enemyNormal', { noDamage: true }, {});
+      void runFx('enemyNormal', { noDamage: true, attack }, {});
       setAnnounce(`Question ${total} of ${n}. Wrong. Training: no damage.`);
       setPhase('resolved');
       return;
@@ -573,7 +611,7 @@ export default function BattleQuiz({
       setLastMiss(0);
       setDeflected(true);
       // the ring stays up until the block lands
-      void runFx(res.critical ? 'shieldBlockCrit' : 'shieldBlock', {}, {}, true);
+      void runFx(res.critical ? 'shieldBlockCrit' : 'shieldBlock', { attack }, {}, true);
       setAnnounce(
         `Question ${total} of ${n}. Wrong. ${res.critical ? 'Your auto-shield deflects the critical! 0 damage.' : 'Your auto-shield deflected the attack: no damage.'} HP ${Math.round(res.hp)} of ${hpMax}.`,
       );
@@ -583,7 +621,7 @@ export default function BattleQuiz({
     cue('hurt');
     setLastMiss(res.damage);
     // a knockout is its own effect (the hero falls); the bar and figure come from the effect either way
-    void runFx(res.defeated ? 'heroKo' : res.critical ? 'enemyCrit' : 'enemyNormal', { amount: res.damage, big: res.critical }, { hero: { from: from.hero, text: Math.max(0, res.hp) } });
+    void runFx(res.defeated ? 'heroKo' : res.critical ? 'enemyCrit' : 'enemyNormal', { amount: res.damage, big: res.critical, attack }, { hero: { from: from.hero, text: Math.max(0, res.hp) } });
     if (res.defeated) {
       // unanswered questions count as wrong; recorded once
       recordQuiz({ key, score: quizScore(correct, drawn.length), passed: false });
@@ -705,11 +743,31 @@ export default function BattleQuiz({
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [inProgress]);
-  // a long fight on a phone: keep each new question in view after "Next question" (the answers take focus without scrolling)
+  // keep each new question in view after "Next question", below the pinned stage (scroll-padding in battle-layout.css);
+  // the answers take focus without scrolling
   useEffect(() => {
-    if (!rules.long || idx === 0) return;
-    document.querySelector('.battle-q')?.scrollIntoView({ block: 'nearest' });
-  }, [rules.long, idx]);
+    if (idx === 0) return;
+    showQuestion();
+  }, [idx]);
+  // are the HP bars on screen, or hidden above or behind the pinned stage?
+  const platesRef = useRef<HTMLDivElement>(null);
+  const [platesSeen, setPlatesSeen] = useState(true);
+  const loaded = phase !== 'loading';
+  useEffect(() => {
+    const plates = platesRef.current;
+    if (!plates) return;
+    const check = () => {
+      const pin = document.querySelector('.battle-pin')?.getBoundingClientRect().bottom ?? 0;
+      setPlatesSeen(plates.getBoundingClientRect().bottom > pin + 60);
+    };
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => {
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+  }, [loaded]);
   const backdrop = foe.boss ? 'lair' : island.region;
 
   const menuItems: CommandItem[] = useMemo(() => {
@@ -760,10 +818,19 @@ export default function BattleQuiz({
           )}
         </div>
       )}
-      <BattleStage ref={fx.stageRef} backdrop={backdrop} family={foe.family} boss={foe.boss} color={island.color} />
+      <div className="battle-pin">
+        <BattleStage ref={fx.stageRef} backdrop={backdrop} family={foe.family} boss={foe.boss} color={island.color} />
+        {/* the HP plates have scrolled away under the stage: keep both fighters' HP in view (the plates stay the accessible version) */}
+        {fighting && !platesSeen && (
+          <div className="pin-hp" aria-hidden="true">
+            <PinHp name="Hero" value={held.hero?.b ?? party.hp.value} text={held.hero?.t} max={hpMax} />
+            <PinHp name={foe.name} value={held.monster?.b ?? monsterShown} text={held.monster?.t} max={rules.monsterHp} foe />
+          </div>
+        )}
+      </div>
 
       {/* hero on the left and the enemy on the right, matching where each stands on the stage */}
-      <div className="battle-plates">
+      <div className="battle-plates" ref={platesRef}>
         <div className="plate">
           <strong>Hero</strong>
           <StatBar kind="hp" title="HP" value={held.hero?.b ?? party.hp.value} textValue={held.hero?.t} max={hpMax} wounded={!held.hero && party.hp.state === 'wounded'} ko={held.hero ? held.hero.b <= 0 : party.hp.state === 'ko'} paused={party.hp.paused} flash={hitsKey > 0} flashKey={hitsKey} status={training ? 'Safe in training' : undefined} />
