@@ -6,13 +6,14 @@ import { useParty } from '../PartyPanel';
 import ItemsWindow from '../menu/ItemsWindow';
 import MapMenu from '../menu/MapMenu';
 import BottomSheet from '../ui/BottomSheet';
+import MapGlyph from './MapGlyph';
 import QuestsWindow from './QuestsWindow';
 
 export type MapViewMode = 'map' | 'list';
 
 /**
- * The hero's corner of the map: portrait, level and three slim bars, with the inventory, quests and menu buttons
- * underneath. It floats over the map, and sits above the cards in the list view.
+ * The map's overlay: the hero (portrait, level and three slim bars) in the top left corner, and the inventory, quests and
+ * menu icons in the top right one. It floats over the map, and sits above the cards in the list view.
  */
 export default function MapHud({ view, onView, onShop, onMerchant }: { view: MapViewMode; onView: (v: MapViewMode) => void; onShop: () => void; onMerchant: () => void }) {
   const p = useParty(1000);
@@ -55,34 +56,31 @@ export default function MapHud({ view, onView, onShop, onMerchant }: { view: Map
         </span>
       </Link>
       <div className="map-hud-actions">
-        <button type="button" className="map-icon" onClick={() => setOpen('inventory')} aria-haspopup="dialog" data-sfx="confirm">
-          <BagIcon size={24} />
-          <span>Inventory</span>
+        <button type="button" className="map-icon" onClick={() => setOpen('inventory')} aria-haspopup="dialog" aria-label={chestWaiting ? 'Inventory, a chest is waiting' : 'Inventory'} title="Inventory" data-sfx="confirm">
+          <BagIcon size={26} />
           {chestWaiting && (
-            <span className="map-icon-badge" role="img" aria-label="a chest is waiting">
+            <span className="map-icon-badge" aria-hidden="true">
               !
             </span>
           )}
         </button>
-        <button ref={questsRef} type="button" className="map-icon" onClick={() => setOpen('quests')} aria-haspopup="dialog" data-sfx="confirm">
-          <QuestScrollIcon size={24} />
-          <span>Quests</span>
+        <button ref={questsRef} type="button" className="map-icon" onClick={() => setOpen('quests')} aria-haspopup="dialog" aria-label="Quests" title="Quests" data-sfx="confirm">
+          <QuestScrollIcon size={26} />
         </button>
         <MapMenu onShop={onShop} onMerchant={onMerchant} onItems={() => setOpen('inventory')} onQuests={() => setOpen('quests')} />
         {view === 'list' && (
           <button
             type="button"
             className="map-icon"
+            aria-label="Back to the map"
+            title="Back to the map"
             onClick={() => {
               // this button goes away with the list: keep the keyboard focus in the overlay
               questsRef.current?.focus();
               onView('map');
             }}
           >
-            <span className="map-icon-glyph" aria-hidden="true">
-              🗺️
-            </span>
-            <span>Map</span>
+            <MapGlyph name="map" size={26} />
           </button>
         )}
       </div>

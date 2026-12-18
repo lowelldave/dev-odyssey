@@ -407,32 +407,41 @@ a.chip:hover {
   width: 100%;
   height: 100%;
 }
+/* small line icons in the lower right corner; a button shows its background only while it is used */
 .map-controls {
   position: absolute;
-  top: 12px;
-  right: 12px;
+  right: 8px;
+  bottom: 8px;
   z-index: 2;
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  gap: 2px;
 }
 .map-btn {
-  width: 40px;
-  height: 40px;
+  width: 30px;
+  height: 30px;
   display: grid;
   place-items: center;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
-  border: 2px solid var(--win-border);
-  background: linear-gradient(180deg, #2a3e9e, #18236b);
-  box-shadow: 0 0 0 2px var(--win-ring);
+  background: none;
   color: #fff;
-  font-family: var(--pixel);
-  font-size: 1.3rem;
-  line-height: 1;
   cursor: pointer;
 }
-.map-btn:hover {
-  border-color: var(--gold);
+.map-glyph {
+  display: block;
+  overflow: visible;
+}
+.map-glyph-edge {
+  stroke: #141a44;
+  stroke-width: 6;
+}
+/* fingers need more room than the icon shows */
+@media (pointer: coarse) {
+  .map-btn {
+    width: 38px;
+    height: 38px;
+  }
 }
 .map-hint {
   position: absolute;

@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useNavigate } from 'react-router-dom';
 import { ChestBody, SaveCrystalBody, ShopLandmarkBody } from '../components/art';
 import AreaLink from '../components/AreaLink';
+import MapGlyph from '../components/map/MapGlyph';
 import MapHud, { type MapViewMode } from '../components/map/MapHud';
 import ShopWindow from '../components/menu/ShopWindow';
 import BottomSheet from '../components/ui/BottomSheet';
@@ -412,16 +413,16 @@ function MapView({ heroAt, onShop, onMerchant }: { heroAt: Island; onShop: () =>
     >
       <div className="map-controls">
         <button className="map-btn" onClick={() => zoomAt(1.25)} aria-label="Zoom in" title="Zoom in">
-          +
+          <MapGlyph name="zoomIn" />
         </button>
         <button className="map-btn" onClick={() => zoomAt(1 / 1.25)} aria-label="Zoom out" title="Zoom out">
-          −
+          <MapGlyph name="zoomOut" />
         </button>
         <button className="map-btn" onClick={() => centerOn(W / 2, H / 2, minScale)} aria-label="Show whole world" title="Show whole world">
-          ⤢
+          <MapGlyph name="world" />
         </button>
         <button className="map-btn" onClick={() => centerOn(heroSP.x, heroSP.y - 80, Math.max(cam?.scale ?? 0, DEFAULT_SCALE))} aria-label="Find hero" title="Find your hero">
-          📍
+          <MapGlyph name="hero" />
         </button>
       </div>
       {!hasDragged && <p className="map-hint">Drag to explore · Ctrl + scroll to zoom</p>}

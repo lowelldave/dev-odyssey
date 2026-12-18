@@ -8,6 +8,7 @@ import { sfx } from '../../lib/sound';
 import { useMerchant } from '../../lib/useMerchant';
 import { useStore } from '../../store';
 import { BagIcon, CampfireIcon, InnIcon, QuestScrollIcon, SaveIcon, ShopIcon } from '../art';
+import MapGlyph from '../map/MapGlyph';
 import BottomSheet from '../ui/BottomSheet';
 import type { CommandItem } from '../ui/CommandMenu';
 import CommandMenu from '../ui/CommandMenu';
@@ -106,13 +107,10 @@ export default function MapMenu({ onShop, onMerchant, onItems, onQuests }: Recor
 
   return (
     <>
-      <button type="button" className="map-icon" onClick={() => setView('menu')} aria-haspopup="dialog" aria-keyshortcuts="M" title="Menu (M)" data-sfx="confirm">
-        <span className="map-icon-glyph" aria-hidden="true">
-          ☰
-        </span>
-        <span>Menu</span>
+      <button type="button" className="map-icon" onClick={() => setView('menu')} aria-haspopup="dialog" aria-keyshortcuts="M" aria-label={innOffer ? 'Menu, a wayside Inn is open' : 'Menu'} title="Menu (M)" data-sfx="confirm">
+        <MapGlyph name="menu" size={26} />
         {innOffer && (
-          <span className="map-icon-badge" role="img" aria-label="a wayside Inn is open">
+          <span className="map-icon-badge" aria-hidden="true">
             !
           </span>
         )}

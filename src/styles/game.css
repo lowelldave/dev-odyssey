@@ -93,10 +93,9 @@
 .map-frame { position: relative; }
 .map-hud { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
 /* only the chip and the buttons take presses; the gaps between them still drag the map */
-.map-frame .map-hud { display: grid; gap: 10px; justify-items: start; position: absolute; top: 15px; left: 15px; z-index: 3; margin: 0; pointer-events: none; }
+.map-frame .map-hud { flex-wrap: nowrap; justify-content: space-between; align-items: flex-start; position: absolute; top: 15px; left: 15px; right: 11px; z-index: 3; margin: 0; pointer-events: none; }
 .map-frame .map-hud > * { pointer-events: auto; }
-.map-hero,
-.map-icon {
+.map-hero {
   border: 2px solid var(--win-border);
   border-radius: 8px;
   background: linear-gradient(180deg, rgba(42, 62, 158, 0.94), rgba(24, 35, 107, 0.94));
@@ -104,8 +103,8 @@
   color: #fff;
   text-decoration: none;
 }
-.map-hero { display: flex; align-items: center; gap: 10px; width: 236px; padding: 6px 10px 6px 6px; }
-.map-hero:hover, .map-icon:hover { border-color: var(--gold); }
+.map-hero { display: flex; align-items: center; gap: 10px; flex: 0 1 236px; min-width: 0; padding: 6px 10px 6px 6px; }
+.map-hero:hover { border-color: var(--gold); }
 .map-hero.is-wounded { border-color: var(--warn); }
 .map-hero.is-ko { border-color: var(--bad); }
 .map-hero-body { flex: 1; min-width: 0; display: grid; gap: 3px; }
@@ -115,29 +114,45 @@
 .map-hero-row { display: grid; grid-template-columns: 24px 1fr 52px; align-items: center; gap: 5px; font: 600 11px/1 var(--pixel); }
 .map-hero-row > :last-child { text-align: right; }
 .map-hero-row .jb { --jb-h: 6px; border-width: 1px; }
-.map-hud-actions { display: flex; gap: 8px; }
+.map-hud-actions { display: flex; gap: 4px; margin-left: auto; }
+/* icons only, named by their tooltip and label; the background comes with the pointer, the press or the open window */
 .map-icon {
   position: relative;
   display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 3px;
-  min-width: 64px;
-  min-height: 52px;
-  padding: 4px 6px;
-  font: 600 11px/1 var(--pixel);
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
   cursor: pointer;
 }
-.map-icon-glyph { font-size: 20px; line-height: 24px; }
+.map-frame .map-icon { color: #fff; }
+/* the list view has a plain page behind the icons: no edge needed, and it would swallow dark lines */
+.map-hud-actions .map-glyph-edge { display: none; }
+.map-frame .map-glyph-edge { display: inline; }
+.map-icon > svg:not(.map-glyph) { filter: drop-shadow(0 0 1px #141a44) drop-shadow(0 1px 1px rgba(20, 26, 68, 0.7)); }
+.map-icon:focus-visible, .map-btn:focus-visible, .map-icon:active, .map-btn:active { background: rgba(24, 35, 107, 0.88); color: #fff; }
+/* a touch screen would keep the hover look after a tap */
+@media (hover: hover) {
+  .map-icon:hover, .map-btn:hover { background: rgba(24, 35, 107, 0.88); color: #fff; }
+}
+@media (max-width: 560px) {
+  /* no room beside the hero: the icons run down the right edge, the drag hint sits above the zoom buttons */
+  .map-frame .map-hud-actions { flex-direction: column; }
+  .map-hint { left: auto; right: 12px; bottom: 54px; }
+}
 .map-icon-badge {
   position: absolute;
-  top: -7px;
-  right: -7px;
-  min-width: 18px;
+  top: 0;
+  right: 0;
+  min-width: 16px;
   border-radius: 9px;
   background: var(--gold);
   color: #1a1228;
-  font: 800 12px/18px var(--pixel);
+  font: 800 11px/16px var(--pixel);
   text-align: center;
 }
 
@@ -255,7 +270,6 @@
 @media (max-width: 680px) {
   .hud-party { display: block; }
   .map-hero { width: 208px; }
-  .map-icon { min-width: 60px; }
   .items-list li { flex-wrap: wrap; }
   .items-list .tent-use { max-width: none; width: 100%; flex-direction: row; text-align: left; justify-content: flex-start; }
   .battle-stage { height: 140px; }
