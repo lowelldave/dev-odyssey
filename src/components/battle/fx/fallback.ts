@@ -48,7 +48,7 @@ export function staticOutcome(stage: HTMLElement | null, numbers: HTMLElement | 
       const amount = o.amount ?? (id === 'heroCrit' ? 20 : 10);
       land('monster', o.monsterTo ?? Math.max(0, bars.value('monster') - amount));
       battleSfx('cut', { dir: 'down', weight: id === 'heroCrit' ? 'heavy' : 'light' });
-      num(String(amount), MON_NUM, id === 'heroCrit' ? 'crit' : 'hit', id === 'heroCrit' ? 'CRITICAL!' : undefined);
+      num(String(amount), MON_NUM, id === 'heroCrit' ? 'crit' : 'hit', id === 'heroCrit' ? 'CRITICAL' : undefined);
       break;
     }
     case 'enemyNormal':
@@ -60,7 +60,7 @@ export function staticOutcome(stage: HTMLElement | null, numbers: HTMLElement | 
         break;
       }
       land('hero', Math.max(0, bars.value('hero') - dmg));
-      num(`-${dmg}`, HERO_NUM, 'hurt', id === 'enemyCrit' || o.big ? 'CRITICAL!' : undefined);
+      num(`-${dmg}`, HERO_NUM, 'hurt', id === 'enemyCrit' || o.big ? 'CRITICAL' : undefined);
       break;
     }
     case 'shieldBlock':
@@ -87,7 +87,7 @@ export function staticOutcome(stage: HTMLElement | null, numbers: HTMLElement | 
       const dmg = o.amount ?? bars.value('hero');
       land('hero', 0);
       battleSfx(o.big ? 'enemyCrit' : 'hurt');
-      num(`-${dmg}`, HERO_NUM, 'hurt', o.big ? 'CRITICAL!' : undefined);
+      num(`-${dmg}`, HERO_NUM, 'hurt', o.big ? 'CRITICAL' : undefined);
       break;
     }
     case 'shieldDeploy':

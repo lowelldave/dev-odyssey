@@ -2,7 +2,7 @@
  * Enemy attacks on the jointed models: one shared beat sheet, a distinct strike per family, built from the monster's own limbs.
  *
  *   normal    wind-up 0-140, strike to the family's impact (260 for most), freeze 50, hero recoil, home by 600
- *   critical  release 0-220, strike to 380 (or later), freeze 100, 6 px shake, "CRITICAL!", home by 1000
+ *   critical  release 0-220, strike to 380 (or later), freeze 100, 6 px shake, "CRITICAL", home by 1000
  *   blocked   the same strike stops at the shield, tiles flare (freeze 70 / 100) and shatter, home by 700 / 1000
  *
  * Joint angles are written as DELTAS from the part's rest angle (the model's own rig) and clamped to its min/max, so a
@@ -13,7 +13,7 @@
 import { gsap } from 'gsap';
 import { GROUND_Y, HERO, HERO_CHEST, HERO_NUM, IMPACT_CRIT, IMPACT_CRIT_2, IMPACT_NORMAL, IMPACT_NORMAL_2, MON, monAt, monCentre, monFront } from './geometry';
 import type { AttackIndex } from './attacks';
-import { C, INK, dust, firewallTile, glow, hitStop, lerp, prime, ring, shake, slash, star, tileSpots, trail } from './fxkit';
+import { C, CRIT_NUM, INK, critWord, dust, firewallTile, glow, hitStop, lerp, prime, ring, shake, slash, star, tileSpots, trail } from './fxkit';
 import { heroBrace, heroFall, heroHurt } from './moves';
 import { attackCount } from './attacks';
 import { bindActor, clonePart, pointInPose, poseTo, probe, restTo, setActorFace, type Actor, type Rot } from './rigs';
@@ -794,7 +794,8 @@ function hurtImpact(e: Env, o: EnemyOpts) {
     if (o.noDamage) c.pop('No damage', HERO_NUM, { kind: 'block' });
     else {
       c.bars.setBar('hero', to, true);
-      c.pop(`-${o.ko ? dmg : Math.min(dmg, from)}`, HERO_NUM, { kind: 'hurt', big, tag: big ? 'CRITICAL!' : undefined });
+      c.pop(`-${o.ko ? dmg : Math.min(dmg, from)}`, big ? CRIT_NUM.hero : HERO_NUM, { kind: 'hurt', big });
+      if (big) c.shout(critWord('hero'));
     }
     c.burst({ x: e.hp.x, y: e.hp.y, count: big ? 14 : 6, kind: 'spark', color: [C.hurt, C.gold, '#fff'], speed: [90, 220], angle: [-200, -100], life: [0.18, 0.32], size: [3, 5], gravity: 160 });
   }, [], hit);

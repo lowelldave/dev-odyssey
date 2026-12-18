@@ -2,17 +2,15 @@
  * The hero's motion library: named poses from the model folder (poses.ts) plus the extra poses the attacks need, and
  * helpers that play a sequence of poses on the jointed hero.
  *
- * Upper body and legs are keyed separately so the legs can step (alternating stride poses) while the arm swings
+ * Upper body and legs are keyed separately so the legs can take one long dash step while the arm swings
  * from wind-up to cut. The pelvis and torso lead, the arm follows, the cape and hair lag behind.
  */
 import { HERO_POSES } from '../models/poses';
 import { HERO_RIG } from '../models/rig';
-import { mirrorLegs, poseTo, setActorFace, type PoseSpec, type Rot } from './rigs';
-import { probe } from './rigs';
-import { GROUND_Y, HERO, heroAt } from './geometry';
+import { poseTo, setActorFace, type PoseSpec, type Rot } from './rigs';
+import { GROUND_Y, HERO } from './geometry';
 import { dust } from './fxkit';
-import { HERO_REST_POS } from './rigs';
-import type { FxContext, Pt, TL } from './types';
+import type { FxContext, TL } from './types';
 
 const sw = (abs: number, ...chain: number[]) => abs - chain.reduce((a, b) => a + b, 0);
 const P = (n: keyof typeof HERO_POSES): Required<Pick<PoseSpec, 'rot'>> & PoseSpec => ({ rot: { ...(HERO_POSES[n].rot ?? {}) }, pos: { ...(HERO_POSES[n].pos ?? {}) } });
@@ -28,41 +26,80 @@ const GUARD = P('guard');
 const WIND = P('windUp');
 const SLASH_DOWN = P('slashDown');
 const SLASH_UP = P('slashUp');
-const DASH = P('dash');
-const LEAP = P('leap');
 
-/** low wind-up for the up cut: blade swept back and down, body crouched behind it */
-const LOW_WIND: PoseSpec = {
-  rot: { ...WIND.rot, upperArmR: 30, lowerArmR: 18, sword: sw(155, 30, 18), torso: -4, head: -2, upperArmL: -20, lowerArmL: -60 },
-  pos: { pelvis: [-5, 5] },
+/**
+ * The sword swings. Each is a wind-up, a point part-way, the cut (where the blow lands) and a follow-through. The ARM makes
+ * the full swing, and its angles run one way through all four, so it never takes the short way through the body:
+ *   down: behind the back, over the head, down in front
+ *   rise: low behind the hip, under, up in front, over the head
+ * The BLADE is keyed on its own. `blade` is where it points on screen (0 = up, 90 = level, to the right), torso lean included.
+ * `arc` is the path of the slash the swing leaves (its leading edge at the four points).
+ * The down cut ends where the rising cut starts, so criticals and the finishing blow chain the two.
+ */
+const armed = (base: PoseSpec, upper: number, lower: number, blade: number, rot: Rot, pelvis: [number, number]): PoseSpec => ({
+  rot: { ...base.rot, upperArmR: upper, lowerArmR: lower, sword: sw(blade, rot.torso ?? base.rot?.torso ?? 0, upper, lower), ...rot },
+  pos: { pelvis },
+});
+export interface Swing { wind: PoseSpec; mid: PoseSpec; cut: PoseSpec; end: PoseSpec; arc: [number, number, number, number] }
+
+/**
+ * The downward cut: at rest 45 degrees up and forward, 165 degrees back over the
+ * shoulder in the wind-up (100 ms), then 270 degrees over the top to point down and forward (450 ms). In the `blade`
+ * convention that is 45, -120, 150. It never goes on past the knees.
+ */
+export const DOWN_START = 45;
+const DOWN: Swing = {
+  arc: [-120, -38, 100, 160],
+  wind: armed(WIND, -190, -66, -120, { torso: -14, head: -4, upperArmL: -70, lowerArmL: -30, cape: -8, capeTail: -16 }, [-6, 5]),
+  mid: armed(WIND, -162, -42, -34, { torso: 12, head: -6, upperArmL: -30, lowerArmL: -30, cape: 34, capeTail: 46 }, [4, 11]),
+  cut: armed(SLASH_DOWN, -92, -6, 102, { torso: 18 }, [9, 6]),
+  end: armed(SLASH_DOWN, -34, -8, 150, { torso: 22, head: 2, upperArmL: 58, lowerArmL: 20, cape: 32, capeTail: 44 }, [10, 6]),
 };
-/** a deeper, longer wind-up for the critical: weight on the back leg, torso leaning away, blade high behind the head */
-const CRIT_WIND: PoseSpec = {
-  rot: { ...WIND.rot, torso: -16, head: -8, pelvis: -3, upperArmR: 165, lowerArmR: 55, sword: sw(-125, 165, 55), thighR: -4, shinR: 46, footR: -42, thighL: 26, shinL: 28, footL: -54, cape: -12, capeTail: -22 },
-  pos: { pelvis: [-7, 7] },
+/**
+ * The rising cut: from rest to down and forward (150 ms), 75 degrees up into the monster, held through the hit-stop
+ * (350 ms), then 120 degrees on over the head and behind the shoulder (450 ms). `blade`: 135, 60, -60.
+ */
+const RISE: Swing = {
+  arc: [215, 165, 78, -60],
+  wind: armed(WIND, 74, -34, 135, { torso: 14, head: -8, upperArmL: -50, lowerArmL: -50, cape: 6, capeTail: 4 }, [-5, 7]),
+  mid: armed(WIND, 20, -34, 110, { torso: 16, head: -8, upperArmL: -20, lowerArmL: -40, cape: 34, capeTail: 46 }, [4, 11]),
+  cut: armed(SLASH_UP, -76, -12, 60, { torso: 10, upperArmL: 36, lowerArmL: 26 }, [6, 3]),
+  end: armed(SLASH_UP, -190, -46, -60, { torso: -6, head: -8, upperArmL: 56, lowerArmL: 20, cape: 26, capeTail: 40 }, [6, 1]),
 };
-/** the finishing blow's gather: even deeper, both arms behind */
-const FINISH_WIND: PoseSpec = {
-  rot: { ...CRIT_WIND.rot, torso: -20, pelvis: -5, upperArmL: -80, lowerArmL: -30, cape: -16, capeTail: -28 },
-  pos: { pelvis: [-9, 9] },
-};
-/** the heavy up cut of the critical: long reach, big torso turn */
-const CRIT_UP: PoseSpec = {
-  rot: { ...SLASH_UP.rot, torso: 16, head: 4, pelvis: 4, upperArmR: -50, lowerArmR: -25, sword: sw(58, -50, -25), thighR: -52, shinR: 58, footR: -6, thighL: 34, shinL: 26, footL: -60, cape: 28, capeTail: 42 },
-  pos: { pelvis: [10, 6] },
-};
-const STRIDE_A: PoseSpec = pick(DASH, true);
-const STRIDE_B: PoseSpec = { rot: mirrorLegs(pick(DASH, true).rot as Rot) };
+/** the rising cut on its own drifts a little further back before the arm comes home */
+export const RISE_SETTLE: PoseSpec = armed(SLASH_UP, -193, -49, -70, { torso: -7, head: -8, upperArmL: 56, lowerArmL: 20, cape: 22, capeTail: 34 }, [6, 1]);
+
+/** turn the blade to `blade` at once, the arm as it is in the idle pose */
+export function setBlade(c: FxContext, tl: TL, blade: number, at: number): void {
+  const r = IDLE.rot;
+  const el = c.hero.parts.get('sword');
+  if (el) tl.set(el, { rotation: sw(blade, r?.torso ?? 0, r?.upperArmR ?? 0, r?.lowerArmR ?? 0) }, at);
+}
+
+/** more weight for criticals and the finishing blow: the torso coils further back and the legs brace wider */
+const heavy = (s: Swing, coil: number): Swing => ({
+  ...s,
+  wind: { rot: { ...s.wind.rot, torso: (s.wind.rot?.torso ?? 0) - coil, sword: (s.wind.rot?.sword ?? 0) + coil, thighR: -4, shinR: 46, footR: -42, thighL: 26, shinL: 28, footL: -54 }, pos: { pelvis: [-8, 8] } },
+});
+/** the dash: ONE long low step. The front leg reaches, the back leg pushes off and stays stretched out behind; no running */
+const DASH_STEP: PoseSpec = { rot: { thighR: -70, shinR: 48, footR: 8, thighL: 60, shinL: 4, footL: -16 } };
+/** the way back: the same idea in reverse, a short glide on the back foot with the front leg trailing */
+const BACK_STEP: PoseSpec = { rot: { thighR: -42, shinR: 16, footR: 16, thighL: 20, shinL: 34, footL: -50 } };
+/** legs tucked under a short jump, for the finishing blow's last cut */
+const AIRBORNE: PoseSpec = pick(P('leap'), true);
 const KNEEL: PoseSpec = {
   rot: { ...GUARD.rot, thighR: -70, shinR: 110, footR: -40, thighL: 25, shinL: 100, footL: -125, torso: 22, head: 12, upperArmL: 30, lowerArmL: 20, upperArmR: 40, lowerArmR: 30, sword: sw(125, 40, 30), cape: 30, capeTail: 40 },
   pos: { pelvis: [4, 13] },
 };
 
+/** the victory pose with the sword arm raised in front, the way the rising cut leaves it */
+const TRIUMPH: PoseSpec = armed(P('victory'), -196, -8, 67, {}, [0, 0]);
+
 export const HP = {
-  idle: IDLE, guard: GUARD, wind: WIND, lowWind: LOW_WIND, critWind: CRIT_WIND, finishWind: FINISH_WIND,
-  slashDown: SLASH_DOWN, slashUp: SLASH_UP, critUp: CRIT_UP, dash: DASH, leap: LEAP, strideA: STRIDE_A, strideB: STRIDE_B,
-  hit: P('hit'), drinking: P('drinking'), victory: P('victory'), knockedOut: P('knockedOut'), kneel: KNEEL,
+  idle: IDLE, guard: GUARD, airborne: AIRBORNE, dashStep: DASH_STEP, backStep: BACK_STEP,
+  hit: P('hit'), drinking: P('drinking'), victory: P('victory'), triumph: TRIUMPH, knockedOut: P('knockedOut'), kneel: KNEEL,
 };
+export const SWINGS = { down: DOWN, rise: RISE, critDown: heavy(DOWN, 5), finishDown: heavy(DOWN, 8) };
 
 /**
  * The models' poses are complete: a part a pose does not list is at 0 degrees, and the pelvis offset defaults to none.
@@ -83,6 +120,39 @@ export function legs(tl: TL, c: FxContext, pose: PoseSpec, at: number, dur: numb
 }
 export function full(tl: TL, c: FxContext, pose: PoseSpec, at: number, dur: number, ease = 'power2.inOut'): void {
   poseTo(tl, c.hero, norm(pose), at, dur, ease);
+}
+
+/** share of the swing's time and how far round the arc the arm is when it passes `mid` */
+const MID = 0.45;
+/** the sword arm's swing from its wind-up to the cut: it gathers speed over the first part and arrives at full speed */
+export function swing(tl: TL, c: FxContext, s: Swing, at: number, dur: number): void {
+  body(tl, c, s.mid, at, dur * MID, 'power1.in');
+  body(tl, c, s.cut, at + dur * MID, dur * (1 - MID), 'none');
+}
+/** the slash's leading edge at progress `p` (0 to 1) of that swing, in step with the arm */
+export function arcAt(s: Swing, p: number): number {
+  const [a, b, d] = s.arc;
+  return p < MID ? a + (b - a) * (p / MID) ** 2 : b + ((d - b) * (Math.min(1, p) - MID)) / (1 - MID);
+}
+
+/** the attack's dash: the legs snap into one long step, hold it while the body glides, then plant as the blow lands */
+export function dashStep(c: FxContext, tl: TL, plant: PoseSpec, at: number, hit: number, dx: number): void {
+  legs(tl, c, HP.dashStep, at, 0.06, 'power3.out');
+  legs(tl, c, plant, hit - 0.04, 0.05, 'power2.out');
+  // a kick of dust where the back foot pushed off, and a skid where the front foot stops
+  tl.call(() => dust(c, HERO.x - 12, GROUND_Y + 2, 6), [], at + 0.02);
+  tl.call(() => dust(c, HERO.x + dx + 22, GROUND_Y + 2, 4), [], hit);
+  // speed lines: they shoot out behind the body as it goes and shrink after it
+  const len = hit - at;
+  [70, 88, 104, 118].forEach((y, i) => {
+    const x0 = HERO.x - 22 + (i % 2) * 10;
+    const x1 = HERO.x + dx - 24 - (i % 2) * 8;
+    const l = c.svg('line', { x1: x0, y1: y, x2: x0, y2: y, stroke: '#ffffff', 'stroke-width': i % 2 ? 1.4 : 2.4, 'stroke-linecap': 'round', opacity: 0 }, 'back');
+    tl.set(l, { opacity: 0.8 }, at + len * 0.3);
+    tl.to(l, { attr: { x2: x1 }, duration: len * 0.7, ease: 'power1.out' }, at + len * 0.3);
+    tl.to(l, { attr: { x1: x1 }, duration: 0.12, ease: 'power2.in' }, hit - 0.02);
+    tl.to(l, { opacity: 0, duration: 0.05 }, hit + 0.06);
+  });
 }
 
 /** expression swap (display attribute on the [data-face] groups) */
@@ -152,28 +222,4 @@ export function heroFall(c: FxContext, tl: TL, hit: number, stop: number, push =
   tl.call(() => {
     c.state.heroKo = true;
   }, [], k + 0.2);
-}
-
-/**
- * Where the blade tip travels in a cut, in stage units: the pose is blended from `from` to `to` while the hero's wrapper
- * moves from x0 to x1 (the dash), and the model's swordTip anchor is read at each step. Used for the curved sword trail.
- */
-export function tipPath(c: FxContext, from: PoseSpec, to: PoseSpec, x0: number, x1: number, s0 = 0.4, n = 7): Pt[] {
-  const a = norm(from);
-  const b = norm(to);
-  const out: Pt[] = [];
-  const fb = heroAt('swordTip');
-  for (let i = 0; i < n; i++) {
-    const s = s0 + ((1 - s0) * i) / (n - 1);
-    const rot: Rot = {};
-    for (const k of Object.keys(a.rot ?? {})) rot[k] = (a.rot![k] ?? 0) + ((b.rot![k] ?? 0) - (a.rot![k] ?? 0)) * s;
-    const pa = a.pos?.pelvis ?? [0, 0];
-    const pb = b.pos?.pelvis ?? [0, 0];
-    const rp = HERO_REST_POS.pelvis ?? [0, 0];
-    const dx = pa[0] + (pb[0] - pa[0]) * s - rp[0];
-    const dy = pa[1] + (pb[1] - pa[1]) * s - rp[1];
-    const t = probe(c.hero, rot, 'swordTip', fb);
-    out.push({ x: t.x + dx + x0 + (x1 - x0) * s, y: t.y + dy });
-  }
-  return out;
 }

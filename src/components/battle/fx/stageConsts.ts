@@ -25,7 +25,7 @@ export function layoutStage(st: HTMLElement): void {
 /**
  * Place a floating number (an absolutely positioned HTML element already inside the numbers layer, anchored by its bottom
  * centre) at stage point `at`, then keep the WHOLE element inside the stage, including its pop overshoot and the rise.
- * On the 104 px phone boss stage the plain anchor would put the "CRITICAL!" tag above the top edge.
+ * On the 104 px phone boss stage the plain anchor would put the "CRITICAL" tag above the top edge.
  * Returns how far (px) it may float up and still stay inside.
  */
 export function placePop(stage: HTMLElement, el: HTMLElement, at: { x: number; y: number }, big: boolean, maxRise = 26): number {

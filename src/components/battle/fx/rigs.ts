@@ -146,18 +146,6 @@ export function restPose(a: Actor): PoseSpec {
   return { rot: { ...a.rest }, pos: Object.fromEntries(Object.keys(a.restPos).map((k) => [k, a.restPos[k]])), scl: {} };
 }
 
-/** swap left and right legs of a pose: the other half of a stride */
-export function mirrorLegs(p: Rot): Rot {
-  const o = { ...p };
-  for (const k of ['thigh', 'shin', 'foot']) {
-    const l = p[`${k}L`];
-    const r = p[`${k}R`];
-    if (l !== undefined) o[`${k}R`] = l;
-    if (r !== undefined) o[`${k}L`] = r;
-  }
-  return o;
-}
-
 /** make a tweenable "return everything to rest" for every part touched by a list of poses (a final keyframe) */
 export function restTo(tl: TL, a: Actor, at: number, dur: number, ease: Ease = 'power2.inOut'): void {
   const rot: Rot = { ...a.rest };

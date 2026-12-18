@@ -177,18 +177,6 @@
 .afford.is-warn { color: var(--warn); }
 .battle-stage { height: 220px; background: #1a1228; }
 .battle-svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
-.finish-banner {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 8px;
-  z-index: 4;
-  text-align: center;
-  font: 800 20px var(--pixel);
-  color: var(--gold);
-  -webkit-text-stroke: 3px #1a1228;
-  paint-order: stroke fill;
-}
 .battle-plates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .plate { padding: 8px 10px; border: 2px solid var(--line); border-radius: 6px; background: var(--slot); min-width: 0; }
 .battle-question { margin: 4px 0 8px; }

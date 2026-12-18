@@ -5,7 +5,8 @@
  */
 import { gsap } from 'gsap';
 import { HERO, MON, TILE_R } from './geometry';
-import type { FxContext, Pt, TL } from './types';
+import { arcAt, type Swing } from './moves';
+import type { FxContext, Pt, ShoutOpts, TL } from './types';
 
 export const INK = '#1a1228';
 export const C = {
@@ -43,12 +44,12 @@ export function glow(c: FxContext, tl: TL, at: number, o: { x: number; y: number
  * One group: drawn from its own origin along +x, placed at the start point, so scaleX reveals it along the cut
  * (GSAP's svgOrigin is not used on nested groups).
  */
-export function slash(c: FxContext, tl: TL, at: number, o: { x: number; y: number; angle: number; len: number; width?: number; color?: string; reveal?: number; hold?: number; fade?: number; layer?: 'front' | 'back' }): void {
+export function slash(c: FxContext, tl: TL, at: number, o: { x: number; y: number; angle: number; len: number; width?: number; color?: string; edge?: string; reveal?: number; hold?: number; fade?: number; layer?: 'front' | 'back' }): void {
   const L = o.len;
   const w = o.width ?? 6;
   const d = `M0 0 Q${L / 2} ${-w * 1.6} ${L} 0 Q${L / 2} ${w * 0.45} 0 0Z`;
   const g = c.svg('g', { opacity: 0 }, o.layer ?? 'front');
-  c.svg('path', { d, fill: INK, stroke: INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, undefined, g);
+  c.svg('path', { d, fill: o.edge ?? INK, stroke: o.edge ?? INK, 'stroke-width': 3, 'stroke-linejoin': 'round' }, undefined, g);
   c.svg('path', { d, fill: o.color ?? C.white }, undefined, g);
   const reveal = o.reveal ?? 0.05;
   gsap.set(g, { x: o.x - Math.cos(rad(o.angle)) * (L / 2), y: o.y - Math.sin(rad(o.angle)) * (L / 2), rotation: o.angle, scaleX: 0.02, opacity: 0 });
@@ -137,10 +138,10 @@ export function prime(c: FxContext): void {
 }
 
 /**
- * A sword trail: a filled crescent that follows the blade tip. It is thick toward the leading end, tapers to a point
+ * A trail: a filled crescent that follows a moving tip. It is thick toward the leading end, tapers to a point
  * at the tail, has a soft coloured edge, draws itself from tail to tip with the tip's own speed and then fades quickly,
  * tail first. It is built from short quads that appear in order (opacity only), so it costs nothing to animate.
- * `pts` come from the model's swordTip anchor (see tipPath in moves.ts), so up and down cuts leave different arcs.
+ * Used for the monsters' whips and tails; the hero's sword draws `crescent` instead. `pts` is the path of the tip.
  * `width` is the half-thickness at the thickest point.
  */
 export function trail(c: FxContext, tl: TL, at: number, o: { pts: Pt[]; width?: number; color?: string; edge?: string; reveal?: number; hold?: number; fade?: number }): void {
@@ -198,3 +199,78 @@ export function trail(c: FxContext, tl: TL, at: number, o: { pts: Pt[]; width?: 
     tl.to(piece, { opacity: 0, duration: fade * 0.45, ease: 'power1.in' }, at + reveal + hold + (fade * 0.55 * i) / segs);
   }
 }
+
+/**
+ * The hero's slash: one huge crescent on the blade's own arc, from the wind-up behind the hero to inside the monster. Its
+ * leading edge is tied to the sword's angle (arcAt), it stands still with the hit-stop, then the edge runs on with the
+ * follow-through while the tail catches up, so it closes instead of just fading. Three layers: a dark-edged coloured rim, the
+ * body, a white core, plus two speed lines inside. The paths are redrawn from two numbers (head and tail angle).
+ * `x, y` is the centre (the hero's shoulder at the cut), `w` the thickness at the thickest point.
+ */
+export function crescent(c: FxContext, tl: TL, at: number, o: { swing: Swing; x: number; y: number; rx: number; ry: number; w: number; dur: number; hold: number; fade?: number; rim: string; fill: string }): void {
+  const g = c.svg('g', { opacity: 0 }, 'front');
+  const mk = (attrs: Record<string, string | number>) => c.svg('path', { d: '', ...attrs }, undefined, g);
+  const rim = mk({ fill: o.rim, stroke: INK, 'stroke-width': 1.6, 'stroke-linejoin': 'round' });
+  const fill = mk({ fill: o.fill });
+  const core = mk({ fill: '#ffffff' });
+  const lines = [0.74, 0.62].map((r) => ({ r, el: mk({ fill: 'none', stroke: o.fill, 'stroke-width': 1.6, 'stroke-linecap': 'round', opacity: 0.85 }) }));
+  const [a0, , a2, a3] = o.swing.arc;
+  const s = { head: a0, tail: a0 };
+  const at_ = (a: number, r: number) => `${(o.x + Math.sin(rad(a)) * o.rx * r).toFixed(1)} ${(o.y - Math.cos(rad(a)) * o.ry * r).toFixed(1)}`;
+  const N = 26;
+  /** a crescent between radius `out` and `out - w`, thickest two thirds of the way to the head, a point at both ends */
+  const shape = (out: number, w: number, trim: number): string => {
+    const from = s.tail + (s.head - s.tail) * trim;
+    const outer: string[] = [];
+    const inner: string[] = [];
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const a = from + (s.head - from) * u;
+      const t = Math.sin(Math.PI * Math.pow(u, 1.7));
+      outer.push(at_(a, out - (w / o.rx) * 0.12 * (1 - t)));
+      inner.push(at_(a, out - (w / o.rx) * (0.12 + 0.88 * t)));
+    }
+    return `M${outer.join('L')}L${inner.reverse().join('L')}Z`;
+  };
+  const line = (r: number): string => {
+    const span = s.head - s.tail;
+    return `M${Array.from({ length: 9 }, (_, i) => at_(s.tail + span * (0.45 + (0.45 * i) / 8), r)).join('L')}`;
+  };
+  const fade = o.fade ?? 0.18;
+  const clock = { t: 0 };
+  const lag = a0 + (a2 - a0) * 0.12; // how far the tail has crept along by the time the blow lands
+  const draw = () => {
+    if (clock.t <= o.dur + o.hold) {
+      const p = Math.min(1, clock.t / o.dur);
+      s.head = arcAt(o.swing, p);
+      s.tail = a0 + (lag - a0) * p * p;
+    } else {
+      const p = (clock.t - o.dur - o.hold) / fade;
+      s.head = a2 + (a3 - a2) * (1 - (1 - p) ** 3);
+      s.tail = lag + (a3 - lag) * p * p;
+    }
+    if (Math.abs(s.head - s.tail) < 1) return;
+    // a short arc is a thin one: the crescent swells as it opens and thins as it closes
+    const k = Math.min(1, Math.abs(s.head - s.tail) / 120);
+    rim.setAttribute('d', shape(1, o.w * k, 0));
+    fill.setAttribute('d', shape(0.985, o.w * 0.78 * k, 0.1));
+    core.setAttribute('d', shape(0.97, o.w * 0.42 * k, 0.28));
+    lines.forEach((l) => l.el.setAttribute('d', line(l.r)));
+  };
+  tl.set(g, { opacity: 1 }, at + 0.01);
+  const len = o.dur + o.hold + fade;
+  tl.to(clock, { t: len, duration: len, ease: 'none', onUpdate: draw }, at);
+  tl.to(g, { opacity: 0, duration: fade * 0.4, ease: 'power1.in' }, at + len - fade * 0.4);
+}
+
+/** where CRITICAL stands (by whoever is hit, clear of the hero's face), and the number under it */
+export const CRIT_NUM = { hero: { x: 124, y: 84 }, monster: { x: 226, y: 84 } } as const;
+export const critWord = (on: 'hero' | 'monster', life = 0.55): ShoutOpts => ({
+  lines: [{ text: 'CRITICAL', x: on === 'hero' ? 150 : 217, y: 46, size: 29 }],
+  tone: on === 'hero' ? 'red' : 'gold',
+  life,
+});
+export const FINISH_WORDS: ShoutOpts = {
+  lines: [{ text: 'FINISHING', x: 203, y: 72, size: 30 }, { text: 'BLOW', x: 203, y: 114, size: 46 }],
+  film: true,
+};

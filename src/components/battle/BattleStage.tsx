@@ -20,7 +20,7 @@ export interface BattleStageProps {
 
 /**
  * The battle stage the effects (useBattleFx) drive: backdrop, the jointed hero and monster, the shield ring, the layers
- * for props and particles, the floating numbers and the finishing banner. Decorative and aria-hidden.
+ * for props and particles, the floating numbers and the big words. Decorative and aria-hidden.
  *
  * Memoised on purpose, and its props must stay stable during a fight (do not pass a fresh object or change `color` mid-battle):
  * the effects move parts of these nodes directly (GSAP transforms, the free arm and the monster change their draw order while
@@ -64,9 +64,6 @@ function BattleStageImpl({ backdrop, family, boss, color, className }: BattleSta
         </div>
         <canvas className="gx-canvas" data-fx="canvas" aria-hidden="true" />
         <div className="gx-numbers" data-fx="numbers" aria-hidden="true" />
-        <span className="finish-banner gx-banner" data-fx="banner" aria-hidden="true">
-          Finishing blow!
-        </span>
       </div>
       {/* never shown: the intro copies its two portraits from here, and the effects copy the flask and shield icons */}
       <svg className="gx-art-src" aria-hidden="true" focusable="false">

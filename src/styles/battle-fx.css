@@ -9,10 +9,9 @@
 .gx-dim { position: absolute; inset: 0; background: #0a0618; opacity: 0; pointer-events: none; }
 .gx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
 .gx-numbers { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
-.gx-banner { opacity: 0; }
-/* Finishing blow!: light gold with a dark outline, like CRITICAL!. (The app's .finish-banner uses --gold, which is dark orange on paper.) */
-.finish-banner.gx-banner { color: #ffd34d; font-size: 22px; letter-spacing: 0.06em; left: 44%; right: 2%; bottom: auto; top: 34%; line-height: 1.05; text-wrap: balance; -webkit-text-stroke: 4px #1a1228; paint-order: stroke fill; }
-@media (max-width: 680px) { .finish-banner.gx-banner { font-size: 16px; -webkit-text-stroke-width: 3px; } }
+/* CRITICAL, FINISHING BLOW and the hero's close-up (fx/shout.ts): SVG in stage units, over the numbers */
+.gx-shout { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; overflow: visible; }
+.gx-shout-t { font-family: var(--pixel); font-weight: 700; }
 
 /* floating numbers: placed in stage units by the CSS variables the controller sets */
 .gx-pop { display: flex; flex-direction: column; align-items: center; gap: 1px; animation: none; opacity: 0; z-index: 4; white-space: nowrap; }
@@ -29,7 +28,7 @@
 .gx-pop-hurt { color: #ff6b5e; }
 
 @media (max-width: 680px) {
-  /* effects scale to the stage; the shake is 3 px (set in code) and CRITICAL! is at most 16 px */
+  /* effects scale to the stage; the shake is 3 px (set in code) and CRITICAL is at most 16 px */
   .gx-pop-tag { font-size: 13px; }
   .gx-pop-block .gx-pop-num { font-size: 15px; }
   .gx-pop.is-big .gx-pop-num { font-size: 26px; }

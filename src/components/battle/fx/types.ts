@@ -40,7 +40,6 @@ export interface StageRefs {
   back: SVGGElement;
   front: SVGGElement;
   numbers: HTMLElement;
-  banner: HTMLElement | null;
   canvas: HTMLCanvasElement | null;
 }
 
@@ -82,7 +81,7 @@ export interface PlayOpts {
   amount?: number;
   /** override where the monster bar ends (the pass-mark floor), else value - amount */
   monsterTo?: number;
-  /** a weak spot conquered: the label under CRITICAL! */
+  /** a weak spot conquered: the label under CRITICAL */
   weak?: boolean;
   /** knockout: the blow is an enemy critical (a miss on a charged question) */
   big?: boolean;
@@ -119,6 +118,10 @@ export interface FxContext {
   svgMarkupIn(markup: string, parent: Element): SVGGElement;
   /** a floating number or label over the stage, in stage units. Self-removing. */
   pop(text: string, at: Pt, o?: PopOpts): void;
+  /** the big words (CRITICAL, FINISHING BLOW) over the stage; they follow the effect's speed and go when it is cut */
+  shout(o: ShoutOpts): void;
+  /** the hero's close-up tears across the stage for `life` seconds */
+  cutIn(life: number): void;
   /** register a timeline that outlives the main one (a number fading out) */
   tail(tl: TL): void;
   /** the stage's CSS pixel scale (px per stage unit) */
@@ -133,10 +136,22 @@ export interface FxContext {
   assets: Partial<Record<'potion' | 'ether' | 'shield', string>>;
 }
 
+export interface ShoutOpts {
+  /** centre x, baseline y and letter size in stage units */
+  lines: { text: string; x: number; y: number; size: number }[];
+  tone?: 'gold' | 'red';
+  /** close film bars over the stage and darken it behind the fighters (the finishing blow) */
+  film?: boolean;
+  /** seconds until the words are gone */
+  life?: number;
+  /** reduced motion: simply there for a second */
+  still?: boolean;
+}
+
 export interface PopOpts {
   kind?: 'hit' | 'hurt' | 'heal' | 'mana' | 'block' | 'crit' | 'label';
   big?: boolean;
-  /** a second, smaller line above (CRITICAL!, Weak spot) */
+  /** a second, smaller line above (CRITICAL, Weak spot) */
   tag?: string;
   /** seconds the number floats before it is gone */
   life?: number;

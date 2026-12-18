@@ -12,15 +12,16 @@
 import { gsap } from 'gsap';
 import { RING, auraSize, monRig } from './geometry';
 import { layoutStage, placePop } from './stageConsts';
-import { build } from './timelines';
+import { build, finishRate } from './timelines';
 import { HERO_RIG } from '../models/rig';
 import { HERO_REST_POS, bindActor, restoreActor, type Actor } from './rigs';
+import { buildCutIn, buildShout, type Overlay } from './shout';
 import { buildIdle } from './idle';
 import { HP, full, setFace, travel } from './moves';
 import { monGesture } from './enemy';
-import { prime } from './fxkit';
+import { FINISH_WORDS, critWord, prime } from './fxkit';
 import type { ParticleLayer, BurstOpts } from './particles';
-import type { BarsApi, EffectId, Family, FxContext, PlayOpts, PopOpts, Pt, SoundName, SoundOpts, StageRefs, TL } from './types';
+import type { BarsApi, EffectId, Family, FxContext, PlayOpts, PopOpts, Pt, ShoutOpts, SoundName, SoundOpts, StageRefs, TL } from './types';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -33,6 +34,13 @@ export interface ControllerOpts {
   assets?: FxContext['assets'];
 }
 
+/**
+ * The playback speed of the hero's attacks. Their timelines are written in effect time; this is how fast they run on
+ * screen (a 2.5 s finishing blow lasts about 3.85 s). Every other effect runs at 1.
+ */
+const HERO_PACE = 0.65;
+const HERO_ATTACKS: ReadonlySet<EffectId> = new Set<EffectId>(['heroNormal', 'heroCrit', 'finish']);
+
 export class BattleFx implements FxContext {
   refs: StageRefs;
   bars: BarsApi;
@@ -40,7 +48,15 @@ export class BattleFx implements FxContext {
   boss = false;
   tint = '#4fb3bf';
   phone = false;
-  speed = 1;
+  /** playback speed asked for (the preview's slow motion) */
+  private baseSpeed = 1;
+  /** the running effect's own pace */
+  private pace = 1;
+  /** slow motion inside an effect (1 = none) */
+  private slow = 1;
+  get speed(): number {
+    return this.baseSpeed * this.pace * this.slow;
+  }
   skipping = false;
   state = { shield: false, charging: false, heroKo: false, monsterGone: false };
   assets: FxContext['assets'];
@@ -49,7 +65,7 @@ export class BattleFx implements FxContext {
   private soundFn: (name: SoundName, opts?: SoundOpts) => void;
   private reducedMotion = false;
   private props = new Set<Element>();
-  private numbers = new Set<HTMLElement>();
+  private numbers = new Set<HTMLElement | SVGElement>();
   private tails = new Set<TL>();
   private active: TL | null = null;
   private chargeLoop: TL | null = null;
@@ -76,13 +92,35 @@ export class BattleFx implements FxContext {
     document.addEventListener('visibilitychange', this.onVis);
     this.layout();
     this.layoutAura();
+    void this.warmWords();
+  }
+
+  /**
+   * Play the big words and the close-up once, all but invisible, while the intro covers the stage: letters and art this large are
+   * used nowhere else, and drawing them for the first time in the middle of an attack would drop frames.
+   */
+  private async warmWords(): Promise<void> {
+    try {
+      await document.fonts?.load('700 30px Quantico', 'CRITICAL FINISHING BLOW');
+    } catch {
+      /* the fallback font is drawn instead */
+    }
+    if (!this.refs.numbers.isConnected) return;
+    const drafts = [buildShout(this.refs, { ...critWord('monster'), still: this.reducedMotion }), buildShout(this.refs, { ...FINISH_WORDS, still: this.reducedMotion })];
+    if (!this.reducedMotion) drafts.push(buildCutIn(this.refs, 0.5));
+    // the whole animation runs, not one picture of it: the letters are drawn at many sizes on their way in
+    for (const d of drafts) {
+      d.els.forEach((e) => (e.style.opacity = '0.01'));
+      this.overlay(d);
+    }
   }
 
   /* ---- FxContext ---- */
 
   sound(name: SoundName, opts?: SoundOpts): void {
     if (this.skipping || this.reducedMotion) return;
-    this.soundFn(name, opts);
+    // a swing sound lasts as long as the swing does on screen
+    this.soundFn(name, opts?.len ? { ...opts, len: opts.len / this.speed } : opts);
   }
 
   freeze(ms: number): void {
@@ -169,6 +207,29 @@ export class BattleFx implements FxContext {
     this.tail(tl);
   }
 
+  shout(o: ShoutOpts): void {
+    if (this.skipping) return;
+    this.overlay(buildShout(this.refs, { ...o, still: o.still || this.reducedMotion }));
+  }
+
+  cutIn(life: number): void {
+    if (this.skipping || this.reducedMotion) return;
+    this.overlay(buildCutIn(this.refs, life));
+  }
+
+  /** an overlay lives like a number: it follows the effect's speed, goes when it ends and goes when the effect is cut */
+  private overlay({ els, tl }: Overlay): void {
+    els.forEach((e) => this.numbers.add(e));
+    tl.call(() => {
+      els.forEach((e) => {
+        e.remove();
+        this.numbers.delete(e);
+      });
+      this.tails.delete(tl);
+    });
+    this.tail(tl);
+  }
+
   tail(tl: TL): void {
     tl.timeScale(this.speed);
     this.tails.add(tl);
@@ -221,11 +282,16 @@ export class BattleFx implements FxContext {
   }
 
   setSpeed(s: number): void {
-    this.speed = s;
-    this.particles.setSpeed(s);
-    this.active?.timeScale(s);
+    this.baseSpeed = s;
+    this.applySpeed();
     this.chargeLoop?.timeScale(s);
-    this.tails.forEach((t) => t.timeScale(s));
+  }
+
+  /** the running effect, its numbers and its particles all follow `speed` */
+  private applySpeed(): void {
+    this.particles.setSpeed(this.speed);
+    this.active?.timeScale(this.speed);
+    this.tails.forEach((t) => t.timeScale(this.speed));
   }
 
   /** a shield is equipped: show the ring with no effect */
@@ -305,7 +371,7 @@ export class BattleFx implements FxContext {
     this.idleTls = [];
     if (!this.state.heroKo) this.idleTls.push(buildIdle(this.hero, 'hero'));
     if (!this.state.charging && !this.state.monsterGone) this.idleTls.push(buildIdle(this.mon, this.family));
-    this.idleTls.forEach((t) => t.timeScale(this.speed));
+    this.idleTls.forEach((t) => t.timeScale(this.baseSpeed));
     if (document.hidden) this.idleTls.forEach((t) => t.pause());
   }
 
@@ -324,6 +390,10 @@ export class BattleFx implements FxContext {
   play(id: EffectId, o: PlayOpts = {}): TL {
     this.cut();
     this.stopIdle();
+    // the still version under reduced motion keeps its own length
+    this.pace = HERO_ATTACKS.has(id) && !this.reducedMotion ? HERO_PACE : 1;
+    this.slow = 1;
+    this.particles.setSpeed(this.speed);
     if ((id === 'shieldBlock' || id === 'shieldBlockCrit') && !this.state.shield) this.setShield(true);
     if (id === 'enemyCrit' && !this.state.charging) this.setCharging(true);
     if (id === 'charge' && this.state.charging) this.setCharging(false);
@@ -337,7 +407,15 @@ export class BattleFx implements FxContext {
     tl.timeScale(this.speed);
     this.active = tl;
     // the shield ring stays on the hero while it dashes and recoils
-    tl.eventCallback('onUpdate', () => this.syncRing());
+    const slowmo = id === 'finish' && !this.reducedMotion;
+    tl.eventCallback('onUpdate', () => {
+      this.syncRing();
+      if (!slowmo) return;
+      const rate = finishRate(tl.time());
+      if (rate === this.slow) return;
+      this.slow = rate;
+      this.applySpeed();
+    });
     tl.eventCallback('onComplete', () => {
       if (this.active === tl) this.active = null;
       this.sweepProps();
@@ -427,7 +505,6 @@ export class BattleFx implements FxContext {
     setFace(this, 'normal');
     if (this.mon) restoreActor(this.mon);
     const els: Element[] = [r.hero, r.heroKo, r.monster, r.cam, r.shake, r.dim, r.chargeAura, r.shieldRing];
-    if (r.banner) els.push(r.banner);
     for (const e of els) {
       gsap.killTweensOf(e);
       gsap.set(e, { clearProps: 'all' });

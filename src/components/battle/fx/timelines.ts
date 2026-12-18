@@ -10,9 +10,9 @@
 import { gsap } from 'gsap';
 import { HERO, HERO_CHEST, HERO_NUM, RING, auraSize, heroAt, heroDash, monCentre, monFront, monNum } from './geometry';
 import { buildEnemy, monDefeat, monHurt, monStance } from './enemy';
-import { C, INK, WALL, firewallTile, glow, hitStop, prime, ring, shake, trail, star, tileSpots } from './fxkit';
-import { chainAngle, freeArmInFront, pointInPose, reachWith } from './rigs';
-import { HP, body, norm, faceAt, full, heroHome, heroHurt, legs, tipPath, travel } from './moves';
+import { C, CRIT_NUM, FINISH_WORDS, INK, WALL, critWord, dust, firewallTile, glow, hitStop, prime, ring, shake, slash, crescent, star, tileSpots } from './fxkit';
+import { setActorFace, chainAngle, freeArmInFront, pointInPose, reachWith } from './rigs';
+import { DOWN_START, HP, SWINGS, RISE_SETTLE, dashStep, setBlade, body, norm, faceAt, full, heroHome, heroHurt, legs, swing, travel, type Swing } from './moves';
 import type { Rot } from './rigs';
 import type { EffectId, FxContext, PlayOpts, TL } from './types';
 
@@ -32,6 +32,27 @@ function monsterHit(c: FxContext, tl: TL, o: PlayOpts, amount: number, at: numbe
 }
 
 /* ------------------------------------------------------------------ */
+/* The hero's swings                                                   */
+/* ------------------------------------------------------------------ */
+
+const ICE_RIM = '#3f9bff';
+const GOLD_RIM = '#ffae1f';
+const FIRE_RIM = '#ff6a1f';
+
+/** the slash of one swing: centred on the shoulder where the cut lands, reaching well into the monster */
+function bigSlash(c: FxContext, tl: TL, s: Swing, o: { at: number; dur: number; hold: number; dx: number; w: number; reach: number; gold?: boolean; last?: boolean; fade?: number }): void {
+  const x = HERO.x + o.dx + 10;
+  const rx = monFront(c.family, c.boss).x - x + o.reach;
+  if (o.last) {
+    // the finishing blow's last slash is bigger than the stage: it runs off the top and the bottom
+    crescent(c, tl, o.at, { swing: s, x, y: 80, rx, ry: 92, w: o.w, dur: o.dur, hold: o.hold, fade: o.fade, rim: FIRE_RIM, fill: C.gold });
+    return;
+  }
+  // the top of the arc stays on the stage, whatever the reach
+  crescent(c, tl, o.at, { swing: s, x, y: 77, rx, ry: Math.min(rx, 71), w: o.w, dur: o.dur, hold: o.hold, fade: o.fade, rim: o.gold ? GOLD_RIM : ICE_RIM, fill: o.gold ? C.gold : '#c9e9ff' });
+}
+
+/* ------------------------------------------------------------------ */
 /* 1. Hero normal: Commit Cut                                          */
 /* ------------------------------------------------------------------ */
 
@@ -39,38 +60,40 @@ export function heroNormal(c: FxContext, o: PlayOpts): TL {
   const tl = newTl();
   prime(c);
   const dir = o.cut ?? 'down';
+  const s = dir === 'down' ? SWINGS.down : SWINGS.rise;
   const mf = monFront(c.family, c.boss);
   const amount = o.amount ?? 10;
   const dx = heroDash(c.family, c.boss);
-  const HIT = 0.22;
-  const STOP = 0.05;
-  const cut = dir === 'down' ? HP.slashDown : HP.slashUp;
+  const GO = dir === 'down' ? 0.1 : 0.15;
+  const HIT = dir === 'down' ? 0.28 : 0.29;
+  const STOP = 0.06;
+  const R0 = HIT + STOP;
 
-  // 0-90 anticipation: crouch and load the blade behind
-  full(tl, c, dir === 'down' ? HP.wind : HP.lowWind, 0, 0.09, 'power2.out');
+  // 0-100 (down) or 0-150 (up) anticipation: the arm goes all the way back, the weight onto the rear leg
+  if (dir === 'down') setBlade(c, tl, DOWN_START, 0);
+  full(tl, c, s.wind, 0, GO, 'power2.out');
   faceAt(c, tl, 0.09, 'effort');
-  travel(c, tl, { x: -5 }, 0, 0.09, 'power2.out');
-  // 90-220 dash: the legs take two steps while the body drives the arm through the cut
-  legs(tl, c, HP.strideA, 0.09, 0.06, 'power1.out');
-  legs(tl, c, HP.strideB, 0.15, 0.05, 'power1.inOut');
-  legs(tl, c, cut, 0.2, 0.02, 'power2.out');
-  body(tl, c, cut, 0.09, 0.13, 'power3.in');
-  travel(c, tl, { x: dx, y: -2 }, 0.09, 0.13, 'power2.in');
-  tl.call(() => c.sound('swing', { dir, weight: 'light', len: HIT - 0.09 }), [], 0.09);
-  tl.call(() => c.burst({ x: HERO.x + 30, y: 124, count: 3, kind: 'spark', color: '#ffffff', speed: [60, 120], angle: [170, 190], life: [0.1, 0.16], size: [6, 9] }), [], 0.14);
-  trail(c, tl, 0.1, { pts: tipPath(c, dir === 'down' ? HP.wind : HP.lowWind, cut, -5, dx, 0.5), width: 7.5, reveal: HIT - 0.1, hold: 0.02, fade: 0.1 });
+  travel(c, tl, { x: -6 }, 0, GO, 'power2.out');
+  // to 280 one dash step, low and gliding, while the arm swings through its whole arc
+  dashStep(c, tl, s.cut, GO, HIT, dx);
+  swing(tl, c, s, GO, HIT - GO);
+  travel(c, tl, { x: dx }, GO, HIT - GO, 'power1.inOut');
+  tl.call(() => c.sound('swing', { dir, weight: 'light', len: HIT - GO }), [], GO);
+  tl.call(() => c.burst({ x: HERO.x + 30, y: 124, count: 3, kind: 'spark', color: '#ffffff', speed: [60, 120], angle: [170, 190], life: [0.1, 0.16], size: [6, 9] }), [], GO + 0.05);
+  bigSlash(c, tl, s, { at: GO, dur: HIT - GO, hold: STOP, dx, w: 34, reach: 24 });
 
-  // 220-270 impact: freeze, spark burst
+  // 280-340 impact: freeze, spark burst
   monsterHit(c, tl, o, amount, HIT);
   tl.call(() => {
     c.sound('cut', { dir, weight: 'light' });
-    c.burst({ x: mf.x, y: mf.y, count: 7, kind: 'spark', color: ['#ffffff', C.gold], speed: [100, 230], angle: [-110, 70], life: [0.18, 0.3], size: [3, 5], gravity: 120 });
+    c.burst({ x: mf.x, y: mf.y, count: 9, kind: 'spark', color: ['#ffffff', C.gold], speed: [100, 230], angle: [-110, 70], life: [0.18, 0.3], size: [3, 5], gravity: 120 });
     c.pop(`-${amount}`, monNum(c.family, c.boss), { kind: 'hit' });
   }, [], HIT);
   hitStop(c, tl, HIT, STOP * 1000);
-  star(c, tl, HIT, { x: mf.x + 2, y: mf.y, size: 10 });
-  glow(c, tl, HIT, { x: mf.x + 4, y: mf.y, rx: 22, ry: 30, tone: 'white', peak: 0.85, dur: 0.2 });
-  monHurt(c, tl, HIT, { big: false, stop: STOP });
+  slash(c, tl, HIT, { x: mf.x + 8, y: mf.y, angle: dir === 'down' ? 58 : -52, len: 74, width: 6, edge: ICE_RIM, reveal: 0.04, hold: 0.05, fade: 0.1 });
+  star(c, tl, HIT, { x: mf.x + 2, y: mf.y, size: 12 });
+  glow(c, tl, HIT, { x: mf.x + 4, y: mf.y, rx: 24, ry: 32, tone: 'white', peak: 0.85, dur: 0.2 });
+  monHurt(c, tl, HIT, { big: false, stop: STOP, until: 0.68 });
 
   // charge broken: the aura shatters as the blow lands
   if (o.breaksCharge && c.state.charging) {
@@ -84,16 +107,22 @@ export function heroNormal(c: FxContext, o: PlayOpts): TL {
     }, [], HIT);
   }
 
-  // 270-360 the cut is held: the pose stays through the follow-through, the body pushes on a hair
-  travel(c, tl, { x: dx + 3 }, HIT + STOP, 0.09, 'power1.out');
-  // 360-560 a hop back, landing in the idle pose
-  full(tl, c, HP.leap, 0.36, 0.09, 'power2.out');
-  travel(c, tl, { y: -5 }, 0.36, 0.09, 'power2.out');
-  travel(c, tl, { y: 0 }, 0.45, 0.09, 'power2.in');
-  travel(c, tl, { x: 0 }, 0.36, 0.18, 'power2.inOut');
-  faceAt(c, tl, 0.45, 'normal');
-  heroHome(c, tl, 0.45, 0.11, 'power2.out');
-  padTo(tl, 0.56);
+  // 340-450 the follow-through: the blade runs on past the monster and the body turns with it
+  full(tl, c, s.end, R0, 0.45 - R0, 'power2.out');
+  travel(c, tl, { x: dx + 4 }, R0, 0.45 - R0, 'power1.out');
+  // 490-720 one glide back while the arm comes round to the guard
+  legs(tl, c, HP.backStep, 0.49, 0.07, 'power2.out');
+  travel(c, tl, { y: 3 }, 0.49, 0.09, 'power2.out');
+  travel(c, tl, { y: 0 }, 0.58, 0.1, 'power2.in');
+  // the rising cut's blade drifts on to 500 ms first
+  const home = dir === 'down' ? 0.49 : 0.5;
+  if (dir === 'up') body(tl, c, RISE_SETTLE, 0.45, 0.05, 'power1.out');
+  body(tl, c, HP.idle, home, 0.69 - home, 'power2.inOut');
+  travel(c, tl, { x: 0 }, 0.49, 0.2, 'power2.inOut');
+  legs(tl, c, HP.idle, 0.57, 0.12, 'power2.out');
+  faceAt(c, tl, 0.58, 'normal');
+  heroHome(c, tl, 0.69, 0.03, 'none');
+  padTo(tl, 0.72);
   return tl;
 }
 
@@ -108,55 +137,60 @@ export function heroCrit(c: FxContext, o: PlayOpts): TL {
   const amount = o.amount ?? 20;
   const dx = heroDash(c.family, c.boss);
   const tip = heroAt('swordTip');
-  const T = { tap: 0.3, hit: 0.42, stop: 0.11 };
+  const { critDown: A, rise: B } = SWINGS;
+  const T = { go: 0.18, tap: 0.33, up: 0.44, hit: 0.57, stop: 0.12 };
 
   // 0-180 gleam, the stage dims 25%, a deep wind-up with the weight on the back leg
   tl.to(c.refs.dim, { opacity: 0.25, duration: 0.18, ease: 'power1.out' }, 0);
   star(c, tl, 0.03, { x: tip.x, y: tip.y - 18, size: 12, color: C.goldPale, dur: 0.2, spin: 45 });
   glow(c, tl, 0, { x: HERO.x + 6, y: HERO_CHEST.y, rx: 40, ry: 66, tone: 'gold', peak: 0.55, dur: 0.34, from: 0.7, to: 1 });
-  full(tl, c, HP.critWind, 0, 0.16, 'power2.out');
-  faceAt(c, tl, 0.18, 'effort');
+  setBlade(c, tl, DOWN_START, 0);
+  full(tl, c, A.wind, 0, 0.16, 'power2.out');
+  faceAt(c, tl, 0.16, 'effort');
   travel(c, tl, { x: -8 }, 0, 0.16, 'power2.out');
-  // 180-300 a long leap-dash into the first cut
-  legs(tl, c, HP.leap, 0.18, 0.05, 'power1.out');
-  legs(tl, c, HP.strideB, 0.23, 0.05, 'power1.inOut');
-  legs(tl, c, HP.slashDown, 0.28, 0.02, 'power2.out');
-  body(tl, c, HP.slashDown, 0.18, 0.12, 'power3.in');
-  travel(c, tl, { x: dx * 0.94, y: -6 }, 0.18, 0.12, 'power2.in');
-  tl.call(() => c.sound('swing', { dir: 'down', weight: 'light', len: T.tap - 0.18 }), [], 0.18);
-  tl.call(() => c.burst({ x: HERO.x + 36, y: 122, count: 5, kind: 'spark', color: [C.gold, '#ffffff'], speed: [80, 170], angle: [168, 192], life: [0.12, 0.2], size: [6, 10] }), [], 0.22);
-  // 300-420 first cut: a light tap, then the blade is swept back low
-  trail(c, tl, 0.2, { pts: tipPath(c, HP.critWind, HP.slashDown, -8, dx * 0.94, 0.5), width: 8, color: '#ffffff', reveal: T.tap - 0.2, hold: 0.02, fade: 0.1 });
+  // 180-330 one long dash step into the first cut
+  dashStep(c, tl, A.cut, T.go, T.tap, dx * 0.94);
+  swing(tl, c, A, T.go, T.tap - T.go);
+  travel(c, tl, { x: dx * 0.94 }, T.go, T.tap - T.go, 'power1.inOut');
+  tl.call(() => c.sound('swing', { dir: 'down', weight: 'light', len: T.tap - T.go }), [], T.go);
+  tl.call(() => c.burst({ x: HERO.x + 36, y: 122, count: 5, kind: 'spark', color: [C.gold, '#ffffff'], speed: [80, 170], angle: [168, 192], life: [0.12, 0.2], size: [6, 10] }), [], T.go + 0.04);
+  bigSlash(c, tl, A, { at: T.go, dur: T.tap - T.go, hold: 0.01, dx: dx * 0.94, w: 30, reach: 22, fade: 0.14 });
+  // 330-440 the first cut is a light tap: the blade never stops, it runs on past the knees and round behind the hip
   tl.call(() => {
     c.sound('cut', { dir: 'down', weight: 'light' });
-    c.burst({ x: mf.x, y: mf.y, count: 3, kind: 'spark', color: '#ffffff', speed: [70, 140], angle: [-110, 70], life: [0.14, 0.22], size: [3, 4] });
+    c.burst({ x: mf.x, y: mf.y, count: 4, kind: 'spark', color: '#ffffff', speed: [70, 140], angle: [-110, 70], life: [0.14, 0.22], size: [3, 4] });
   }, [], T.tap);
+  slash(c, tl, T.tap, { x: mf.x + 10, y: mf.y, angle: 58, len: 90, width: 6, edge: ICE_RIM, reveal: 0.04, hold: 0.22, fade: 0.1 });
   tl.to(c.refs.monster, { x: 2, duration: 0.04, ease: 'power2.out' }, T.tap);
   tl.to(c.refs.monster, { x: 0, duration: 0.06 }, T.tap + 0.04);
-  tl.call(() => c.sound('swing', { dir: 'up', weight: 'heavy', len: T.hit - 0.36 }), [], 0.36);
-  body(tl, c, HP.lowWind, T.tap, 0.06, 'power2.out');
-  // 420-530 impact: the heavy up cut crosses the first, long freeze
-  full(tl, c, HP.critUp, 0.36, 0.06, 'power3.in');
-  travel(c, tl, { x: dx * 0.94 + 9 }, 0.36, 0.06, 'power2.in');
-  trail(c, tl, 0.37, { pts: tipPath(c, HP.lowWind, HP.critUp, dx * 0.94, dx * 0.94 + 9, 0.5), width: 9.5, color: C.goldPale, edge: C.gold, reveal: T.hit - 0.37, hold: 0.04, fade: 0.14 });
+  body(tl, c, A.end, T.tap, 0.05, 'none');
+  body(tl, c, B.wind, T.tap + 0.05, T.up - T.tap - 0.05, 'power1.out');
+  // 440-570 the heavy up cut crosses the first, long freeze
+  tl.call(() => c.sound('swing', { dir: 'up', weight: 'heavy', len: T.hit - T.up }), [], T.up);
+  swing(tl, c, B, T.up, T.hit - T.up);
+  legs(tl, c, B.cut, T.up, T.hit - T.up, 'power2.in');
+  travel(c, tl, { x: dx * 0.94 + 9 }, T.up, T.hit - T.up, 'power2.in');
+  bigSlash(c, tl, B, { at: T.up, dur: T.hit - T.up, hold: T.stop, dx: dx * 0.94 + 4, w: 48, reach: 40, gold: true, fade: 0.22 });
   monsterHit(c, tl, o, amount, T.hit);
   tl.call(() => {
     c.sound('cut', { dir: 'up', weight: 'heavy' });
     c.burst({ x: mf.x, y: mf.y, count: 6, kind: 'spark', color: '#ffffff', speed: [60, 120], angle: [-110, 70], life: [0.2, 0.3], size: [4, 6] });
   }, [], T.hit);
   hitStop(c, tl, T.hit, T.stop * 1000);
-  star(c, tl, T.hit, { x: mf.x + 2, y: mf.y, size: 17, color: C.goldPale, dur: 0.3, spin: 30 });
+  slash(c, tl, T.hit, { x: mf.x + 10, y: mf.y, angle: -50, len: 120, width: 9, color: C.goldPale, edge: GOLD_RIM, reveal: 0.05, hold: 0.1, fade: 0.14 });
+  star(c, tl, T.hit, { x: mf.x + 2, y: mf.y, size: 18, color: C.goldPale, dur: 0.3, spin: 30 });
   glow(c, tl, T.hit, { x: mf.x + 4, y: mf.y, rx: 34, ry: 46, tone: 'gold', peak: 0.95, dur: 0.34 });
-  // 530-750 gold burst, 6 px shake, big number, the monster is thrown back
+  // 690-900 gold burst, 6 px shake, big number, the monster is thrown back
   const R0 = T.hit + T.stop;
   tl.call(() => {
     c.burst({ x: mf.x + 2, y: mf.y, count: 18, kind: 'spark', color: [C.gold, '#ffffff', C.goldPale], speed: [120, 300], angle: [-120, 100], life: [0.25, 0.45], size: [3.5, 6], gravity: 160 });
     c.burst({ x: mf.x + 2, y: mf.y, count: 6, kind: 'dot', color: C.gold, speed: [40, 110], angle: [-180, 0], life: [0.4, 0.6], size: [1.6, 2.6], gravity: 120 });
-    c.pop(String(amount), monNum(c.family, c.boss), { kind: 'crit', big: true, tag: 'CRITICAL!', life: 0.5 });
+    c.shout(critWord('monster', 0.54));
+    c.pop(String(amount), CRIT_NUM.monster, { kind: 'crit', big: true, life: 0.4 });
   }, [], R0 + 0.01);
   ring(c, tl, R0, { x: mf.x + 2, y: mf.y, r: 8, ry: 12, to: 52, color: C.gold, dur: 0.3, width: 3 });
   shake(c, tl, R0, 6, 0.2);
-  monHurt(c, tl, T.hit, { big: true, stop: T.stop });
+  monHurt(c, tl, T.hit, { big: true, stop: T.stop, until: 1.24 });
   if (o.breaksCharge && c.state.charging) {
     const a = auraSize(c.family, c.boss);
     tl.to(c.refs.chargeAura, { opacity: 0, scale: 1.45, duration: 0.14, ease: 'power2.out', svgOrigin: `${a.cx} ${a.cy}` }, T.hit);
@@ -165,18 +199,19 @@ export function heroCrit(c: FxContext, o: PlayOpts): TL {
       c.endCharge();
     }, [], T.hit);
   }
-  // the arm follows through, then the blade settles into the guard
-  body(tl, c, HP.guard, R0 + 0.08, 0.15, 'power2.out');
-  legs(tl, c, HP.guard, R0 + 0.08, 0.15, 'power2.out');
-  // 750-1100 return, the stage brightens
-  tl.to(c.refs.dim, { opacity: 0, duration: 0.35, ease: 'power1.inOut' }, 0.75);
-  travel(c, tl, { y: -6 }, 0.75, 0.15, 'power2.out');
-  travel(c, tl, { y: 0 }, 0.9, 0.15, 'power2.in');
-  travel(c, tl, { x: 0 }, 0.75, 0.3, 'power2.inOut');
-  full(tl, c, HP.leap, 0.75, 0.12, 'power2.out');
-  faceAt(c, tl, 0.88, 'normal');
-  heroHome(c, tl, 0.88, 0.22, 'power2.out');
-  padTo(tl, 1.1);
+  // 690-890 the blade runs on over the head and is held there a moment
+  full(tl, c, B.end, R0, 0.13, 'power2.out');
+  // 900-1250 return, the stage brightens
+  tl.to(c.refs.dim, { opacity: 0, duration: 0.35, ease: 'power1.inOut' }, 0.9);
+  travel(c, tl, { y: 3 }, 0.9, 0.13, 'power2.out');
+  travel(c, tl, { y: 0 }, 1.03, 0.15, 'power2.in');
+  travel(c, tl, { x: 0 }, 0.9, 0.29, 'power2.inOut');
+  legs(tl, c, HP.backStep, 0.9, 0.09, 'power2.out');
+  body(tl, c, HP.idle, 0.9, 0.29, 'power2.inOut');
+  faceAt(c, tl, 1.03, 'normal');
+  legs(tl, c, HP.idle, 1.03, 0.16, 'power2.out');
+  heroHome(c, tl, 1.19, 0.06, 'none');
+  padTo(tl, 1.25);
   return tl;
 }
 
@@ -442,6 +477,14 @@ export function victory(c: FxContext): TL {
 /* 7. Finishing blow: Ship It                                          */
 /* ------------------------------------------------------------------ */
 
+/** the finishing blow's slow motion, in effect time: the last impact letting go. `rate` is the share of the normal pace. */
+const SLOWMO = { from: 1.7, to: 1.9, rate: 0.4, ramp: 0.04 };
+/** playback rate of the finishing blow at effect time `t`: 1, easing down to the slow rate just before the stretch and back up after it */
+export function finishRate(t: number): number {
+  const away = Math.max(SLOWMO.from - t, t - SLOWMO.to, 0);
+  return SLOWMO.rate + (1 - SLOWMO.rate) * Math.min(1, away / SLOWMO.ramp);
+}
+
 export function finish(c: FxContext, o: PlayOpts): TL {
   const tl = newTl();
   prime(c);
@@ -449,7 +492,10 @@ export function finish(c: FxContext, o: PlayOpts): TL {
   const mf = monFront(c.family, c.boss);
   const mon = c.refs.monster;
   const dx = heroDash(c.family, c.boss);
-  const T = { push: 0.25, hit1: 0.52, stop1: 0.12, hit2: 0.64, still: 0.76, still2: 0.88, end: 1.5 };
+  const { finishDown: A, rise: B } = SWINGS;
+  const T = { push: 0.22, go: 0.36, hit1: 0.52, stop1: 0.06, up: 0.68, hit2: 0.81, gather: 0.92, coil: 1.02, drop: 1.47, hit3: 1.6, stop3: 0.12, gone: 1.86, end: 2.5 };
+  // three hits: down, up, and the last one down, the biggest. The bar and the number land on the third.
+  const R3 = T.hit3 + T.stop3;
 
   // 0-250 the stage darkens, the monster cracks with light
   tl.to(c.refs.dim, { opacity: 0.45, duration: 0.25, ease: 'power1.out' }, 0);
@@ -463,27 +509,25 @@ export function finish(c: FxContext, o: PlayOpts): TL {
     c.svg('path', { d, fill: 'none', stroke: C.gold, 'stroke-width': 4.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.45 }, undefined, g);
     c.svg('path', { d, fill: 'none', stroke: '#ffffff', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, undefined, g);
     tl.fromTo(g, { opacity: 0, scale: 0.7, svgOrigin: `${cen.x} ${cen.y}` }, { opacity: 1, scale: 1, duration: 0.1, ease: 'power2.out', immediateRender: false }, 0.04 + i * 0.07);
-    tl.to(g, { opacity: 0, duration: 0.12 }, T.hit1 + 0.06);
+    tl.to(g, { opacity: 0, duration: 0.08 }, R3);
   });
   glow(c, tl, 0.04, { x: cen.x, y: cen.y, rx: 40, ry: 52, tone: 'gold', peak: 0.55, dur: 0.5, from: 0.6, to: 1 });
   for (let i = 0; i < 6; i++) tl.to(mon, { x: i % 2 ? 1.6 : -1.6, duration: 0.03, ease: 'none' }, 0.06 + i * 0.03);
   tl.to(mon, { x: 0, duration: 0.02 }, 0.24);
   monStance(c, tl, 0.04, 0.2);
-  // 250-520 push in, the hero gathers and dashes
+  // 220-520 push in, the hero gathers, dashes and brings the blade right over the head
   tl.to(c.refs.cam, { scale: 1.06, duration: 0.27, ease: 'power2.inOut' }, T.push);
-  full(tl, c, HP.finishWind, T.push, 0.1, 'power2.out');
-  faceAt(c, tl, 0.37, 'effort');
-  travel(c, tl, { x: -6 }, T.push, 0.1, 'power2.out');
-  tl.call(() => c.sound('swing', { dir: 'down', weight: 'huge', len: T.hit1 - 0.37 }), [], 0.37);
-  legs(tl, c, HP.strideA, 0.37, 0.07, 'power1.out');
-  legs(tl, c, HP.strideB, 0.44, 0.06, 'power1.inOut');
-  legs(tl, c, HP.slashDown, 0.5, 0.02, 'power2.out');
-  body(tl, c, HP.slashDown, 0.37, 0.15, 'power3.in');
-  travel(c, tl, { x: dx, y: -4 }, 0.37, 0.15, 'power2.in');
-  tl.call(() => c.burst({ x: HERO.x + 36, y: 122, count: 5, kind: 'spark', color: [C.gold, '#ffffff'], speed: [80, 170], angle: [168, 192], life: [0.12, 0.2], size: [6, 10] }), [], 0.42);
-  trail(c, tl, 0.4, { pts: tipPath(c, HP.finishWind, HP.slashDown, -6, dx, 0.5), width: 9, color: '#ffffff', reveal: T.hit1 - 0.4, hold: 0.04, fade: 0.14 });
-  // 520-640 impact 1, a 120 ms freeze
-  monsterHit(c, tl, { ...o, monsterTo: o.monsterTo ?? 0 }, o.amount ?? 10, T.hit1);
+  setBlade(c, tl, DOWN_START, T.push);
+  full(tl, c, A.wind, T.push, T.go - T.push, 'power2.out');
+  faceAt(c, tl, T.go, 'effort');
+  travel(c, tl, { x: -8 }, T.push, T.go - T.push, 'power2.out');
+  tl.call(() => c.sound('swing', { dir: 'down', weight: 'huge', len: T.hit1 - T.go }), [], T.go);
+  dashStep(c, tl, A.cut, T.go, T.hit1, dx);
+  swing(tl, c, A, T.go, T.hit1 - T.go);
+  travel(c, tl, { x: dx }, T.go, T.hit1 - T.go, 'power1.inOut');
+  tl.call(() => c.burst({ x: HERO.x + 36, y: 122, count: 5, kind: 'spark', color: [C.gold, '#ffffff'], speed: [80, 170], angle: [168, 192], life: [0.12, 0.2], size: [6, 10] }), [], T.go + 0.05);
+  bigSlash(c, tl, A, { at: T.go, dur: T.hit1 - T.go, hold: T.stop1, dx, w: 38, reach: 32, fade: 0.16 });
+  // 520-580 impact 1, a 60 ms freeze
   tl.call(() => {
     c.sound('cut', { dir: 'down', weight: 'huge' });
     c.burst({ x: mf.x, y: mf.y, count: 8, kind: 'spark', color: ['#ffffff', C.gold], speed: [90, 200], angle: [-110, 70], life: [0.2, 0.32], size: [4, 6] });
@@ -491,45 +535,106 @@ export function finish(c: FxContext, o: PlayOpts): TL {
   hitStop(c, tl, T.hit1, T.stop1 * 1000);
   star(c, tl, T.hit1, { x: mf.x + 2, y: mf.y, size: 18, color: C.goldPale, dur: 0.3 });
   glow(c, tl, T.hit1, { x: cen.x, y: cen.y, rx: 48, ry: 62, tone: 'gold', peak: 0.95, dur: 0.4 });
-  monHurt(c, tl, T.hit1, { big: true, stop: T.stop1, until: 1.4 });
-  // 640-880 impact 2 (the heavy up cut), then stillness
-  tl.call(() => c.sound('swing', { dir: 'up', weight: 'huge', len: 0.07 }), [], T.hit2 - 0.07);
-  full(tl, c, HP.critUp, T.hit2 - 0.07, 0.07, 'power3.in');
-  travel(c, tl, { x: dx + 8 }, T.hit2 - 0.07, 0.07, 'power2.in');
-  trail(c, tl, T.hit2 - 0.07, { pts: tipPath(c, HP.slashDown, HP.critUp, dx, dx + 8, 0.5), width: 10, color: C.goldPale, edge: C.gold, reveal: 0.07, hold: 0.03, fade: 0.12 });
+  monHurt(c, tl, T.hit1, { big: false, stop: T.stop1, until: T.hit2 - 0.02 });
+  slash(c, tl, T.hit1, { x: cen.x - 4, y: cen.y, angle: 58, len: 120, width: 8, edge: ICE_RIM, reveal: 0.05, hold: 0.26, fade: 0.12 });
+  // 580-810 the blade runs round behind the hip and comes back up: impact 2
+  body(tl, c, A.end, T.hit1 + T.stop1, 0.05, 'none');
+  body(tl, c, B.wind, T.hit1 + T.stop1 + 0.05, T.up - T.hit1 - T.stop1 - 0.05, 'power1.out');
+  tl.call(() => c.sound('swing', { dir: 'up', weight: 'huge', len: T.hit2 - T.up }), [], T.up);
+  swing(tl, c, B, T.up, T.hit2 - T.up);
+  legs(tl, c, B.cut, T.up, T.hit2 - T.up, 'power2.in');
+  travel(c, tl, { x: dx + 8 }, T.up, T.hit2 - T.up, 'power2.in');
+  bigSlash(c, tl, B, { at: T.up, dur: T.hit2 - T.up, hold: 0.03, dx: dx + 4, w: 58, reach: 54, gold: true, fade: 0.2 });
+  slash(c, tl, T.hit2, { x: cen.x - 4, y: cen.y, angle: -48, len: 160, width: 11, color: C.goldPale, edge: GOLD_RIM, reveal: 0.05, hold: 0.1, fade: 0.14 });
+  full(tl, c, B.end, T.hit2 + 0.02, 0.08, 'power2.out');
   tl.call(() => {
     c.sound('cut', { dir: 'up', weight: 'huge' });
     c.burst({ x: mf.x, y: mf.y, count: 16, kind: 'spark', color: [C.gold, '#ffffff', C.goldPale], speed: [120, 280], angle: [-120, 100], life: [0.25, 0.4], size: [3.5, 6], gravity: 160 });
-    c.pop(String(o.amount ?? 10), monNum(c.family, c.boss), { kind: 'crit', big: true, life: 0.35 });
   }, [], T.hit2);
   ring(c, tl, T.hit2, { x: cen.x, y: cen.y, r: 10, ry: 14, to: 64, color: C.gold, dur: 0.12, width: 3 });
   shake(c, tl, T.hit2, 4, 0.1);
-  monDefeat(c, tl, T.hit2, T.still2);
-  // 760-880 stillness and silence: nothing moves, nothing sounds
-  hitStop(c, tl, T.still, (T.still2 - T.still) * 1000);
-  tl.call(() => c.sound('finish'), [], T.still2);
-  // 880-1300 the monster breaks into drifting motes
+  monHurt(c, tl, T.hit2, { big: false, stop: 0.02, until: 1.16 });
+  // 920-1470 slow motion: the blade snaps back, then the hero hangs in the air and coils while the stage closes in
+  body(tl, c, SWINGS.down.wind, T.gather, T.coil - T.gather, 'power2.out');
+  body(tl, c, A.wind, T.coil, T.drop - T.coil, 'sine.inOut');
+  legs(tl, c, HP.airborne, T.gather, 0.12, 'power2.out');
+  travel(c, tl, { x: dx - 8, y: -9 }, T.gather, T.coil - T.gather, 'power2.out');
+  travel(c, tl, { x: dx - 13, y: -14 }, T.coil, T.drop - T.coil, 'sine.out');
+  tl.to(c.refs.cam, { scale: 1.14, duration: T.drop - T.gather, ease: 'sine.inOut' }, T.gather);
+  tl.to(c.refs.dim, { opacity: 0.7, duration: T.drop - T.gather, ease: 'power1.out' }, T.gather);
+  glow(c, tl, T.gather, { x: HERO.x + dx - 8, y: HERO_CHEST.y - 10, rx: 46, ry: 60, tone: 'gold', peak: 0.85, dur: T.drop - T.gather + 0.08, from: 0.5, to: 1.15 });
+  // the hero's close-up fills the pause; it is gone again just before the blade moves
+  const CUT_IN = 0.46;
+  tl.call(() => {
+    c.sound('swish', { dir: 'up', len: CUT_IN * 0.6 });
+    c.cutIn(CUT_IN);
+  }, [], T.coil - 0.02);
+  // light rises round the hero, the monster trembles
+  for (let i = 0; i < 4; i++) tl.call(() => c.burst({ x: HERO.x + dx - 10, y: 122, count: 4, kind: 'dot', color: [C.gold, C.goldPale], speed: [40, 90], angle: [-100, -80], life: [0.35, 0.55], size: [1.4, 2.6], jitter: 22 }), [], T.coil + i * 0.1);
+  for (let i = 0; i < 8; i++) tl.to(mon, { x: i % 2 ? 1.2 : -1.2, duration: 0.03, ease: 'none' }, 1.18 + i * 0.03);
+  tl.to(mon, { x: 0, duration: 0.02 }, 1.43);
+  star(c, tl, T.drop - 0.17, { x: HERO.x + dx - 42, y: 46, size: 18, color: C.goldPale, dur: 0.2, spin: 45 });
+  // 1470-1600 down with everything: impact 3, a long freeze
+  tl.call(() => c.sound('swing', { dir: 'down', weight: 'huge', len: T.hit3 - T.drop }), [], T.drop);
+  swing(tl, c, A, T.drop, T.hit3 - T.drop);
+  // the camera pulls back with the blow, so the number above a tall boss is not cut off
+  tl.to(c.refs.cam, { scale: 1.02, duration: T.hit3 - T.drop, ease: 'power2.in' }, T.drop);
+  legs(tl, c, A.cut, T.hit3 - 0.06, 0.06, 'power2.in');
+  travel(c, tl, { x: dx + 12, y: 0 }, T.drop, T.hit3 - T.drop, 'power2.in');
+  bigSlash(c, tl, A, { at: T.drop, dur: T.hit3 - T.drop, hold: T.stop3, dx: dx + 12, w: 92, reach: 96, last: true, fade: 0.26 });
+  monsterHit(c, tl, { ...o, monsterTo: o.monsterTo ?? 0 }, o.amount ?? 10, T.hit3);
+  hitStop(c, tl, T.hit3, T.stop3 * 1000);
+  tl.call(() => {
+    c.sound('cut', { dir: 'down', weight: 'huge' });
+    setActorFace(c.mon, 'hurt');
+    c.pop(String(o.amount ?? 10), monNum(c.family, c.boss), { kind: 'crit', big: true, life: 0.12 });
+  }, [], T.hit3);
+  // one soft white flash, once; wide enough for a stage of any shape
+  const flash = c.svg('rect', { x: -600, y: -60, width: 1500, height: 280, fill: '#ffffff', opacity: 0 }, 'front');
+  tl.set(flash, { opacity: 0.5 }, T.hit3);
+  tl.to(flash, { opacity: 0, duration: 0.14, ease: 'power1.out' }, T.hit3 + 0.02);
+  slash(c, tl, T.hit3, { x: cen.x - 4, y: cen.y, angle: 52, len: 300, width: 22, color: '#ffffff', edge: FIRE_RIM, reveal: 0.06, hold: 0.16, fade: 0.2 });
+  star(c, tl, T.hit3, { x: cen.x - 4, y: cen.y, size: 34, color: C.goldPale, dur: 0.36, spin: 30 });
+  glow(c, tl, T.hit3, { x: cen.x, y: cen.y, rx: 74, ry: 84, tone: 'gold', peak: 1, dur: 0.5 });
+  // 1720 it all lets go: shock rings, sparks, dust along the ground, the hardest shake
+  tl.call(() => {
+    c.burst({ x: cen.x, y: cen.y, count: 30, kind: 'spark', color: [C.gold, '#ffffff', C.ember], speed: [160, 420], angle: [0, 360], life: [0.3, 0.6], size: [4, 8], gravity: 140 });
+    c.burst({ x: cen.x, y: cen.y, count: 12, kind: 'shard', color: [C.gold, C.ember, c.tint], speed: [110, 260], angle: [-160, -20], life: [0.4, 0.7], size: [3, 6], gravity: 320, spin: [-400, 400] });
+    dust(c, HERO.x + dx + 34, 130, 7);
+    dust(c, cen.x, 136, 9);
+  }, [], R3);
+  ring(c, tl, R3, { x: cen.x, y: cen.y, r: 12, ry: 16, to: 100, color: C.gold, dur: 0.34, width: 4 });
+  ring(c, tl, R3 + 0.05, { x: cen.x, y: cen.y, r: 10, ry: 14, to: 70, color: C.ember, dur: 0.3, width: 3 });
+  shake(c, tl, R3, 11, 0.32);
+  // the camera is back before the words show
+  tl.to(c.refs.cam, { scale: 1, duration: 0.14, ease: 'power2.inOut' }, R3 + 0.02);
+  full(tl, c, A.end, R3, 0.1, 'power2.out');
+  monDefeat(c, tl, R3, T.gone);
+  tl.call(() => c.sound('finish'), [], T.gone);
+  // 1860-2280 the monster breaks into drifting motes
   tl.call(() => {
     const colors = [c.tint, '#ffffff', C.gold];
     for (let i = 0; i < 3; i++) {
       c.burst({ x: cen.x, y: cen.y - 22 + i * 22, count: 12, kind: 'dot', color: colors, speed: [8, 36], angle: [-125, -55], life: [0.7, 1.1], size: [1.2, 2.6], gravity: -14, drag: 0.6, jitter: 18, stagger: 0.25 });
     }
     c.state.monsterGone = true;
-  }, [], T.still2);
-  tl.to(mon, { opacity: 0, duration: 0.3, ease: 'steps(5)' }, T.still2);
-  if (c.refs.banner) {
-    tl.fromTo(c.refs.banner, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.14, ease: 'back.out(2)', immediateRender: false }, T.still2 + 0.02);
-    tl.to(c.refs.banner, { opacity: 0, duration: 0.12 }, T.end - 0.12);
-  }
-  // 950-1300 the victory pose, held; then back to the idle stance
-  faceAt(c, tl, 0.95, 'happy');
-  full(tl, c, HP.victory, 0.95, 0.25, 'back.out(1.5)');
-  travel(c, tl, { x: 0, y: -4 }, 0.95, 0.15, 'power2.out');
-  travel(c, tl, { y: 0 }, 1.1, 0.15, 'bounce.out');
-  heroHome(c, tl, 1.3, 0.2, 'power2.inOut');
-  // 1300-1500 the stage brightens
-  tl.to(c.refs.dim, { opacity: 0, duration: 0.2, ease: 'power1.inOut' }, 1.3);
-  tl.to(c.refs.cam, { scale: 1, duration: 0.2, ease: 'power2.inOut' }, 1.3);
+  }, [], T.gone);
+  tl.to(mon, { opacity: 0, duration: 0.3, ease: 'steps(5)' }, T.gone);
+  // the words slam in over the empty side of the stage, one line after the other; the second one shakes it again
+  const WORDS = T.gone + 0.02;
+  tl.call(() => c.shout({ ...FINISH_WORDS, life: T.end - WORDS - 0.02 }), [], WORDS);
+  tl.call(() => {
+    for (const side of [-1, 1]) c.burst({ x: 200 + side * 70, y: 92, count: 12, kind: 'spark', color: [C.gold, '#ffffff', C.ember], speed: [120, 280], angle: side < 0 ? [150, 235] : [-55, 30], life: [0.2, 0.4], size: [4, 7], gravity: 120 });
+  }, [], WORDS + 0.24);
+  shake(c, tl, WORDS + 0.24, 7, 0.18);
+  // 1940-2280 the sword goes up for the victory pose, held; then back to the idle stance
+  faceAt(c, tl, 1.94, 'happy');
+  full(tl, c, HP.triumph, 1.94, 0.25, 'back.out(1.5)');
+  travel(c, tl, { x: 0, y: -4 }, 1.94, 0.15, 'power2.out');
+  travel(c, tl, { y: 0 }, 2.09, 0.15, 'bounce.out');
+  heroHome(c, tl, 2.28, 0.2, 'power2.inOut');
+  // 2280-2500 the stage brightens
+  tl.to(c.refs.dim, { opacity: 0, duration: 0.2, ease: 'power1.inOut' }, 2.28);
   padTo(tl, T.end);
   return tl;
 }
@@ -632,7 +737,10 @@ export function reduced(c: FxContext, id: EffectId, o: PlayOpts): TL {
       const amount = o.amount ?? 20;
       monsterTo(amount);
       show(icon(c, 'cutGold', mf.x + 4, mf.y));
-      tl.call(() => c.pop(String(amount), monNum(c.family, c.boss), { kind: 'crit', big: true, tag: 'CRITICAL!', still: true }), [], 0);
+      tl.call(() => {
+        c.shout(critWord('monster'));
+        c.pop(String(amount), CRIT_NUM.monster, { kind: 'crit', big: true, still: true });
+      }, [], 0);
       break;
     }
     case 'enemyNormal':
@@ -644,7 +752,10 @@ export function reduced(c: FxContext, id: EffectId, o: PlayOpts): TL {
       tl.call(() => {
         if (big) spendCharge(c);
         if (o.noDamage) c.pop('No damage', HERO_NUM, { kind: 'block', still: true });
-        else c.pop(`-${dmg}`, HERO_NUM, { kind: 'hurt', big, tag: big ? 'CRITICAL!' : undefined, still: true });
+        else {
+          if (big) c.shout(critWord('hero'));
+          c.pop(`-${dmg}`, big ? CRIT_NUM.hero : HERO_NUM, { kind: 'hurt', big, still: true });
+        }
       }, [], 0);
       break;
     }
@@ -716,12 +827,9 @@ export function reduced(c: FxContext, id: EffectId, o: PlayOpts): TL {
       tl.set(c.refs.monster, { opacity: 0.15 }, 0);
       tl.call(() => {
         c.state.monsterGone = true;
-        c.pop(String(o.amount ?? 10), monNum(c.family, c.boss), { kind: 'crit', big: true, still: true });
+        c.pop(String(o.amount ?? 10), { x: 203, y: 44 }, { kind: 'crit', big: true, still: true }); // above the words
       }, [], 0);
-      if (c.refs.banner) {
-        tl.set(c.refs.banner, { opacity: 1 }, 0);
-        tl.set(c.refs.banner, { opacity: 0 }, 1);
-      }
+      tl.call(() => c.shout(FINISH_WORDS), [], 0);
       break;
     }
     case 'heroKo': {
@@ -734,7 +842,8 @@ export function reduced(c: FxContext, id: EffectId, o: PlayOpts): TL {
       tl.call(() => {
         c.state.heroKo = true;
         if (o.big) spendCharge(c);
-        c.pop(`-${dmg}`, HERO_NUM, { kind: 'hurt', big: !!o.big, tag: o.big ? 'CRITICAL!' : undefined, still: true });
+        if (o.big) c.shout(critWord('hero'));
+        c.pop(`-${dmg}`, o.big ? CRIT_NUM.hero : HERO_NUM, { kind: 'hurt', big: !!o.big, still: true });
       }, [], 0);
       break;
     }

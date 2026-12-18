@@ -690,7 +690,7 @@ export default function BattleQuiz({
       pendingComplete.current = null;
       setGoldWon(completeQuest(island.id, quest.id, { score, perfect: pendingPerfect.current }));
     };
-    pendingComplete.current = window.setTimeout(finishWin, 2500);
+    pendingComplete.current = window.setTimeout(finishWin, 6000);
     const blow = runFx('finish', { amount: dmgPerHit, monsterTo: 0 }, { monster: { from: monsterFrom, text: 0 } });
     // under reduced motion nothing waits: the still version of the blow shows while the victory panel opens
     if (reduced) finishWin();

@@ -26,7 +26,6 @@ export function collectRefs(root: HTMLElement): StageRefs {
     back: q<SVGGElement>('back'),
     front: q<SVGGElement>('front'),
     numbers: q<HTMLElement>('numbers'),
-    banner: root.querySelector<HTMLElement>('[data-fx="banner"]'),
     canvas: root.querySelector<HTMLCanvasElement>('[data-fx="canvas"]'),
   };
 }
