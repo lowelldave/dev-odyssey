@@ -65,6 +65,8 @@ Stack: Vite 5, React 18, TypeScript 5 (strict), react-router-dom 6 (`HashRouter`
   - **Scale and projection:** the world is scaled by `WS` (1.6). The projection is `project(x, y)`: sx = (x−y)·0.72 + OX, sy = (x+y)·0.36 + OY.
   - **Layout:** `layoutPositions` jitters each island deterministically with a seeded `rng`. It then relaxes them apart in **screen space** using an ellipse, clamped to per-region boxes.
   - **Sprites:** landmark sprites (`LandmarkBody`, `GroundTile`), scenery (`scatterDecorations`, each piece tagged with its nearest area) and corrupted scenery variants (`corruptKind`).
+- `components/map/MapHud.tsx`: the hero's overlay in the map's top left corner (portrait, level, HP/MP/EXP) with the Inventory, Quests and Menu buttons. It is the map page's only header: tents and ethers are used in the Inventory (`ItemsWindow`), and Continue, the quest board and the map/list switch live in `QuestsWindow`. It is a sibling of `.map-wrap`, so presses on it and its sheets never start a drag. In the list view it sits above the cards.
+- `lib/gate.ts`: a sealed area can't be opened. `mayEnter(island)` shows a toast naming the areas to clear first and returns false; the map and `AreaLink` (use it for any link to an area that may be sealed) call it, and `IslandPage` sends typed addresses back to the map with the same toast.
 - `components/AreaScene.tsx`: one area's plot, rendered from its progress.
   - **Corruption level:** `sceneInfo` → `level` 0 (purified) … 3 (fully corrupted), 4 (sealed). Corruption is an ashen `feColorMatrix` filter (`corrupt-1..3`).
   - **Overlays:** cracks, smoke, storm cloud and one `Monster` per uncleared quest. Purified areas get villagers and flowers. Sealed areas get dark fog with red eyes.

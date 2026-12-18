@@ -5,20 +5,19 @@ import { sfx } from '../../lib/sound';
 import { tomeOf } from '../../lib/tome';
 import { CHEST_CLOSED, useStore } from '../../store';
 import { Chest, PotionIcon, RestTokenIcon, ShieldIcon, TentIcon, TomeIcon } from '../art';
+import { useParty } from '../PartyPanel';
 import Purse from '../Purse';
+import StatBar from '../ui/StatBar';
 import EtherButton from '../EtherButton';
 import TentButton from '../TentButton';
 
 const ITEM_ICONS = { potion: <PotionIcon size={28} />, ether: <PotionIcon size={28} tone="ether" />, shield: <ShieldIcon size={28} />, tent: <TentIcon size={28} /> } as const;
-const ITEM_NOTES: Record<ItemId, string> = {
-  potion: 'Drink one per question during a battle.',
-  ether: 'One per question in battle; also usable from the menu.',
-  shield: 'Equips itself and is used up when it deflects a hit.',
-  tent: 'Cannot be used during a battle.',
-};
+/** the two that can be used from here come first */
+const SHOWN: ItemId[] = ['tent', 'ether', ...ITEM_ORDER.filter((id) => id !== 'tent' && id !== 'ether')];
 
 /** Rest tokens, chests from purified areas, and their Tomes. */
-export default function ItemsWindow() {
+export default function ItemsWindow({ onShop }: { onShop: () => void }) {
+  const p = useParty(1000);
   const tokens = useStore((s) => s.restTokens);
   const owned = useStore((s) => s.items);
   const chests = useStore((s) => s.chests);
@@ -30,9 +29,18 @@ export default function ItemsWindow() {
 
   return (
     <div>
-      <Purse />
+      <div className="items-vitals">
+        <StatBar kind="hp" title="HP" value={p.hp.value} max={p.hp.max} wounded={p.hp.state === 'wounded'} ko={p.hp.state === 'ko'} paused={p.hp.paused} />
+        <StatBar kind="mp" title="MP" value={p.mp.value} max={p.mp.max} />
+      </div>
+      <div className="items-gold">
+        <Purse variant="chip" />
+        <button type="button" className="btn btn-sm" onClick={onShop} data-sfx="confirm">
+          Item Shop
+        </button>
+      </div>
       <ul className="items-list" aria-label="Items">
-        {ITEM_ORDER.map((id) => (
+        {SHOWN.map((id) => (
           <li key={id} className={owned[id] === 0 ? 'is-locked' : ''}>
             {ITEM_ICONS[id]}
             <div>
@@ -40,10 +48,9 @@ export default function ItemsWindow() {
                 {ITEMS[id].name} ×{owned[id]}/{ITEMS[id].max}
               </strong>
               <p className="muted small">{ITEMS[id].desc}</p>
-              <p className="muted small">{ITEM_NOTES[id]}</p>
             </div>
-            {id === 'tent' && <TentButton compact />}
-            {id === 'ether' && <EtherButton compact />}
+            {id === 'tent' && <TentButton />}
+            {id === 'ether' && <EtherButton />}
           </li>
         ))}
         <li>

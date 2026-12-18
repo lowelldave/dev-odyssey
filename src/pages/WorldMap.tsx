@@ -1,11 +1,11 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Bar, ChestBody, SaveCrystalBody, ShopLandmarkBody } from '../components/art';
-import MapMenu from '../components/menu/MapMenu';
+import { useNavigate } from 'react-router-dom';
+import { ChestBody, SaveCrystalBody, ShopLandmarkBody } from '../components/art';
+import AreaLink from '../components/AreaLink';
+import MapHud, { type MapViewMode } from '../components/map/MapHud';
 import ShopWindow from '../components/menu/ShopWindow';
 import BottomSheet from '../components/ui/BottomSheet';
 import MapRoads, { buildTrails, signpostSpots } from '../components/MapRoads';
-import PartyPanel from '../components/PartyPanel';
 import { isBackupDue } from '../lib/save';
 import { CHEST_CLOSED } from '../store';
 import { AreaScene, PLOT, SceneDefs, type SceneInfo, sceneInfo } from '../components/AreaScene';
@@ -27,15 +27,13 @@ import {
   unproject,
 } from '../components/Overworld';
 import { type RoadNetwork, buildRoads, findRoute, sampleRoad } from '../lib/roads';
+import { mayEnter } from '../lib/gate';
 import { sfx } from '../lib/sound';
 import { useMerchant } from '../lib/useMerchant';
 import { ISLANDS, ISLAND_MAP, REGIONS } from '../data';
 import {
-  type Completed,
   type IslandState,
   type Seller,
-  TOTAL_QUESTS,
-  countCompleted,
   formatLeaves,
   islandDoneCount,
   islandState,
@@ -101,39 +99,18 @@ function roads() {
   return (roadCache = { net, trails: buildTrails(net), posts: signpostSpots(net, Object.values(places)) });
 }
 
-/** The area the hero is working through: quests cleared out of its total, and what's next. */
-function AreaProgress({ island, completed, nextTitle }: { island: Island; completed: Completed; nextTitle: string }) {
-  const done = islandDoneCount(completed, island);
-  const total = island.quests.length;
-  return (
-    <Link className="area-progress" to={`/island/${island.id}`} aria-label={`Current area ${island.name}: ${done} of ${total} quests cleared. Open the quest board.`}>
-      <span className="area-progress-head">
-        <span className="area-progress-name">
-          {island.emoji} {island.name}
-        </span>
-        <span className="area-progress-count">
-          {done}/{total} quests
-        </span>
-      </span>
-      <Bar kind="exp" value={done} max={total} />
-      <span className="area-progress-next muted small">Next: {nextTitle}</span>
-    </Link>
-  );
-}
-
 export default function WorldMap() {
   const completed = useStore((s) => s.completed);
-  const name = useStore((s) => s.name);
   // which seller's window is open: the shop, the travelling merchant, or none
   const [shopOpen, setShopOpen] = useState<false | Seller>(false);
-  const [view, setView] = useState<'map' | 'list'>(() => {
+  const [view, setView] = useState<MapViewMode>(() => {
     try {
-      return (localStorage.getItem('do-view') as 'map' | 'list') ?? 'map';
+      return (localStorage.getItem('do-view') as MapViewMode) ?? 'map';
     } catch {
       return 'map';
     }
   });
-  const setViewSaved = (v: 'map' | 'list') => {
+  const setViewSaved = (v: MapViewMode) => {
     setView(v);
     try {
       localStorage.setItem('do-view', v);
@@ -142,43 +119,16 @@ export default function WorldMap() {
     }
   };
 
-  const doneQuests = countCompleted(completed);
   const next = nextQuests(completed, 1)[0];
 
   return (
     <div className="world">
-      {/* two columns: details, current-area progress and actions on the left; the hero's status on the right */}
-      <section className="world-head window">
-        <div className="world-main">
-          <p className="eyebrow">{doneQuests > 0 ? `Welcome back, ${name}` : `Welcome, ${name}`}</p>
-          <h1>The Realm of Devoria</h1>
-          <p className="muted world-stats">
-            {ISLANDS.length} areas · {TOTAL_QUESTS} quests · {doneQuests} cleared
-          </p>
-          {next && <AreaProgress island={next.island} completed={completed} nextTitle={next.quest.title} />}
-          <div className="world-actions">
-            {next && (
-              <Link className="btn btn-primary" to={`/island/${next.island.id}/quest/${next.quest.id}`}>
-                ▶ Continue: {next.quest.title}
-              </Link>
-            )}
-            <MapMenu onShop={() => setShopOpen('shop')} onMerchant={() => setShopOpen('merchant')} />
-            <div className="seg">
-              <button className={view === 'map' ? 'on' : ''} onClick={() => setViewSaved('map')}>
-                🗺️ World
-              </button>
-              <button className={view === 'list' ? 'on' : ''} onClick={() => setViewSaved('list')}>
-                📋 List
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className="world-party">
-          <PartyPanel legend={false} />
-        </div>
-      </section>
-
-      {view === 'map' ? <MapView heroAt={next?.island ?? ISLAND_MAP.summit} onShop={() => setShopOpen('shop')} onMerchant={() => setShopOpen('merchant')} /> : <ListView />}
+      <h1 className="sr-only">World map of the Realm of Devoria</h1>
+      <div className={view === 'map' ? 'map-frame' : undefined}>
+        {/* beside the map, not inside it: presses on the overlay must never start a drag */}
+        <MapHud view={view} onView={setViewSaved} onShop={() => setShopOpen('shop')} onMerchant={() => setShopOpen('merchant')} />
+        {view === 'map' ? <MapView heroAt={next?.island ?? ISLAND_MAP.summit} onShop={() => setShopOpen('shop')} onMerchant={() => setShopOpen('merchant')} /> : <ListView />}
+      </div>
       <BottomSheet open={shopOpen !== false} onClose={() => setShopOpen(false)} title={shopOpen === 'merchant' ? 'Travelling Merchant' : 'Item Shop'}>
         <ShopWindow seller={shopOpen || 'shop'} />
       </BottomSheet>
@@ -378,10 +328,14 @@ function MapView({ heroAt, onShop, onMerchant }: { heroAt: Island; onShop: () =>
 
   /** When tabbing to something that is off screen, pan to it. */
   const revealPoint = (x: number, y: number) => {
-    if (!cam) return;
+    // keyboard focus only: a mouse press focuses too, and panning before the release would make the click miss
+    if (!cam || !document.activeElement?.matches(':focus-visible')) return;
     const vw = size.w / cam.scale;
     const vh = size.h / cam.scale;
-    if (Math.abs(x - cam.cx) > vw / 2 - 120 || Math.abs(y - cam.cy) > vh / 2 - 120) centerOn(x, y);
+    // near an edge, or behind the hero's overlay in the top left corner
+    const left = (x - cam.cx + vw / 2) * cam.scale;
+    const top = (y - cam.cy + vh / 2) * cam.scale;
+    if (Math.abs(x - cam.cx) > vw / 2 - 120 || Math.abs(y - cam.cy) > vh / 2 - 120 || (left < 300 && top < 220)) centerOn(x, y);
   };
   const revealArea = (island: Island) => revealPoint(SP[island.id].x, SP[island.id].y);
 
@@ -431,7 +385,12 @@ function MapView({ heroAt, onShop, onMerchant }: { heroAt: Island; onShop: () =>
   revealPointRef.current = revealPoint;
   const onShopFocus = useCallback(() => revealPointRef.current(SHOP_SP.x, SHOP_SP.y), []);
   const onMerchantFocus = useCallback((x: number, y: number) => revealPointRef.current(x, y), []);
-  const onAreaOpen = useCallback((id: string) => navigate(`/island/${id}`), [navigate]);
+  const onAreaOpen = useCallback(
+    (id: string) => {
+      if (mayEnter(ISLAND_MAP[id])) navigate(`/island/${id}`);
+    },
+    [navigate],
+  );
 
   return (
     <div
@@ -743,7 +702,8 @@ const AreaNode = memo(function AreaNode({
     <g
       className={`area area-${state}`}
       transform={`translate(${at.x.toFixed(1)}, ${at.y.toFixed(1)})`}
-      data-sfx="confirm"
+      data-sfx={sealed ? 'none' : 'confirm'}
+      aria-disabled={sealed || undefined}
       onFocus={() => onFocus(island)}
       onMouseEnter={() => onHover(island.id)}
       onMouseLeave={() => onHover(null)}
@@ -834,7 +794,7 @@ function ListView() {
                 const state = islandState(completed, island);
                 const done = islandDoneCount(completed, island);
                 return (
-                  <Link key={island.id} to={`/island/${island.id}`} className={`window island-card state-${state}`} style={{ ['--c' as string]: island.color }}>
+                  <AreaLink key={island.id} island={island} className={`window island-card state-${state}`} style={{ ['--c' as string]: island.color }}>
                     <span className="island-card-emoji">{state === 'locked' ? '🔒' : island.emoji}</span>
                     <span className="island-card-body">
                       <strong>
@@ -849,7 +809,7 @@ function ListView() {
                         {STATE_LABEL[state]} · {done}/{island.quests.length} · {island.tier}
                       </span>
                     </span>
-                  </Link>
+                  </AreaLink>
                 );
               })}
             </div>

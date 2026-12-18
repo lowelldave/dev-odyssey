@@ -381,28 +381,9 @@ a.chip:hover {
 }
 
 /* ---------- world map ---------- */
-.world-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 20px;
-  flex-wrap: wrap;
-  margin-bottom: 22px;
-}
-.world-head > div:first-child {
-  max-width: 680px;
-}
-.world-head p {
-  margin-bottom: 0;
-}
-.world-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
 .map-wrap {
   position: relative;
-  height: clamp(460px, 72vh, 860px);
+  height: clamp(460px, calc(100vh - 190px), 900px);
   border-radius: var(--radius);
   overflow: hidden;
   border: 3px solid var(--win-border);
@@ -581,6 +562,11 @@ a.chip:hover {
   font-family: var(--pixel);
   font-size: 20px;
   fill: #fff;
+}
+.area-locked,
+.island-card.state-locked,
+.chip[aria-disabled='true'] {
+  cursor: not-allowed;
 }
 .area-locked .area-label {
   fill: #c4cdf7;

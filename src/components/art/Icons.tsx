@@ -36,6 +36,32 @@ export const TomeIcon = (p: IconProps & { locked?: boolean }) =>
     </>,
   );
 
+/** Inventory: an adventurer's satchel. */
+export const BagIcon = (p: IconProps) =>
+  I(
+    p,
+    <>
+      <path d="M6.5 7 V5.4 Q6.5 2.4 10 2.4 Q13.5 2.4 13.5 5.4 V7" fill="none" stroke={INK} strokeWidth="2.8" />
+      <path d="M6.5 7 V5.4 Q6.5 2.4 10 2.4 Q13.5 2.4 13.5 5.4 V7" fill="none" stroke="#c98a4a" strokeWidth="1.3" />
+      <path d="M3.6 6.6 H16.4 L17.4 15.4 Q17.4 17.6 15.2 17.6 H4.8 Q2.6 17.6 2.6 15.4 Z" fill="#a5672f" {...S} />
+      <path d="M3.6 6.6 H16.4 L16.8 10.4 Q10 14 3.2 10.4 Z" fill="#c98a4a" {...S} strokeWidth={0.9} />
+      <rect x="8.4" y="10" width="3.2" height="4" rx="0.7" fill="#ffd34d" stroke={INK} strokeWidth="0.9" />
+    </>,
+  );
+
+/** Quests: a rolled notice with a wax seal. */
+export const QuestScrollIcon = (p: IconProps) =>
+  I(
+    p,
+    <>
+      <path d="M4.6 4 H15.4 V16 H4.6 Z" fill="#f6ecd0" {...S} />
+      <rect x="3" y="2.4" width="14" height="3" rx="1.5" fill="#dcc48e" {...S} />
+      <rect x="3" y="14.6" width="14" height="3" rx="1.5" fill="#dcc48e" {...S} />
+      <path d="M6.8 8 H13.2 M6.8 10.2 H11" stroke="#7a5a34" strokeWidth="1.1" strokeLinecap="round" />
+      <circle cx="13" cy="12" r="2.1" fill="#d8423a" stroke={INK} strokeWidth="0.9" />
+    </>,
+  );
+
 export const HeartIcon = (p: IconProps & { empty?: boolean }) =>
   I(p, <path d="M10 17 Q2 11.5 2.6 6.8 Q3.4 3 6.6 3 Q9 3 10 5.4 Q11 3 13.4 3 Q16.6 3 17.4 6.8 Q18 11.5 10 17Z" fill={p.empty ? 'rgba(0,0,0,0.25)' : '#ef4a4a'} {...S} />);
 

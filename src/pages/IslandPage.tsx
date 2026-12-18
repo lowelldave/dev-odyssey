@@ -1,11 +1,23 @@
+import { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
+import AreaLink from '../components/AreaLink';
 import { AreaScene, SceneDefs } from '../components/AreaScene';
 import { LANDMARK_HEIGHT, landmarkOf } from '../components/Overworld';
 import QuestBoard from '../components/QuestBoard';
 import { ISLAND_MAP, REGIONS } from '../data';
 import { monstersOf } from '../data/monsters';
-import { isIslandComplete, isQuestDone, islandDoneCount, islandState } from '../lib/game';
+import { isQuestDone, islandDoneCount, islandState } from '../lib/game';
+import { mayEnter } from '../lib/gate';
 import { useStore } from '../store';
+import type { Island } from '../types';
+
+/** A typed or bookmarked address of a sealed area: back to the map, saying what to clear first. */
+function Sealed({ island }: { island: Island }) {
+  useEffect(() => {
+    mayEnter(island);
+  }, [island]);
+  return <Navigate to="/" replace />;
+}
 
 export default function IslandPage() {
   const { islandId = '' } = useParams();
@@ -14,9 +26,10 @@ export default function IslandPage() {
   if (!island) return <Navigate to="/" replace />;
 
   const state = islandState(completed, island);
+  if (state === 'locked') return <Sealed island={island} />;
   const done = islandDoneCount(completed, island);
   const mons = monstersOf(island.id);
-  const leadsTo =Object.values(ISLAND_MAP).filter((i) => i.requires.includes(island.id));
+  const leadsTo = Object.values(ISLAND_MAP).filter((i) => i.requires.includes(island.id));
 
   return (
     <div className="island-page" style={{ ['--c' as string]: island.color }}>
@@ -28,7 +41,7 @@ export default function IslandPage() {
           className="island-hero-scene"
           viewBox={`-150 ${-LANDMARK_HEIGHT[landmarkOf(island)] - 120} 300 ${LANDMARK_HEIGHT[landmarkOf(island)] + 195}`}
           role="img"
-          aria-label={`${island.name}: ${state === 'complete' ? 'purified' : state === 'locked' ? 'shrouded in fog' : 'corrupted by monsters'}`}
+          aria-label={`${island.name}: ${state === 'complete' ? 'purified' : 'corrupted by monsters'}`}
         >
           <defs>
             <SceneDefs />
@@ -59,42 +72,22 @@ export default function IslandPage() {
               {done}/{island.quests.length} quests
             </span>
           </div>
-          {state !== 'locked' && (
-            <div className="bestiary">
-              <span className="eyebrow">{state === 'complete' ? 'Defeated here' : 'Monsters here'}</span>
-              <div className="chips">
-                {island.quests.map((q) => {
-                  const beaten = isQuestDone(completed, island.id, q.id);
-                  const name = q.boss ? mons.boss.name : mons.minion.name;
-                  return (
-                    <span key={q.id} className={`chip monster-chip ${beaten ? 'beaten' : ''} ${q.boss ? 'boss' : ''}`} title={`Guarding: ${q.title}`}>
-                      {beaten ? '💀' : q.boss ? '👑' : '👾'} {name}
-                    </span>
-                  );
-                })}
-              </div>
+          <div className="bestiary">
+            <span className="eyebrow">{state === 'complete' ? 'Defeated here' : 'Monsters here'}</span>
+            <div className="chips">
+              {island.quests.map((q) => {
+                const beaten = isQuestDone(completed, island.id, q.id);
+                const name = q.boss ? mons.boss.name : mons.minion.name;
+                return (
+                  <span key={q.id} className={`chip monster-chip ${beaten ? 'beaten' : ''} ${q.boss ? 'boss' : ''}`} title={`Guarding: ${q.title}`}>
+                    {beaten ? '💀' : q.boss ? '👑' : '👾'} {name}
+                  </span>
+                );
+              })}
             </div>
-          )}
-        </div>
-      </section>
-
-      {state === 'locked' && (
-        <div className="callout window">
-          <strong>🔒 A strange fog seals the road to this area.</strong>
-          <p>Clear these areas first to open the way:</p>
-          <div className="chips">
-            {island.requires.map((id) => {
-              const req = ISLAND_MAP[id];
-              const ok = isIslandComplete(completed, req);
-              return (
-                <Link key={id} to={`/island/${id}`} className={`chip ${ok ? 'chip-ok' : ''}`}>
-                  {ok ? '✅' : req.emoji} {req.name}
-                </Link>
-              );
-            })}
           </div>
         </div>
-      )}
+      </section>
 
       <QuestBoard island={island} completed={completed} />
 
@@ -103,9 +96,9 @@ export default function IslandPage() {
           <h3>Roads leading onward</h3>
           <div className="chips">
             {leadsTo.map((i) => (
-              <Link key={i.id} to={`/island/${i.id}`} className="chip">
+              <AreaLink key={i.id} island={i} className="chip">
                 {i.emoji} {i.name}
-              </Link>
+              </AreaLink>
             ))}
           </div>
         </section>

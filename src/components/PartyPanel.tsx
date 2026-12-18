@@ -7,7 +7,8 @@ import Purse from './Purse';
 import TentButton from './TentButton';
 import StatBar from './ui/StatBar';
 
-function useParty(periodMs: number) {
+/** Live HP, MP and EXP of the hero. */
+export function useParty(periodMs: number) {
   const hp = useStore((s) => s.hp);
   const hpAt = useStore((s) => s.hpAt);
   const mp = useStore((s) => s.mp);

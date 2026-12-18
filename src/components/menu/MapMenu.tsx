@@ -7,19 +7,18 @@ import { isTypingTarget, plainKey } from '../../lib/hotkeys';
 import { sfx } from '../../lib/sound';
 import { useMerchant } from '../../lib/useMerchant';
 import { useStore } from '../../store';
-import { CampfireIcon, InnIcon, SaveIcon, ShopIcon, TomeIcon } from '../art';
+import { BagIcon, CampfireIcon, InnIcon, QuestScrollIcon, SaveIcon, ShopIcon } from '../art';
 import BottomSheet from '../ui/BottomSheet';
 import type { CommandItem } from '../ui/CommandMenu';
 import CommandMenu from '../ui/CommandMenu';
 import CampfireWindow from './CampfireWindow';
-import ItemsWindow from './ItemsWindow';
 import SaveDialog from './SaveDialog';
 
-type View = 'menu' | 'items' | 'campfire' | 'save' | 'inn';
-const TITLES: Record<View, string> = { menu: 'Menu', items: 'Items', campfire: 'Campfire', save: 'Save', inn: 'Wayside Inn' };
+type View = 'menu' | 'campfire' | 'save' | 'inn';
+const TITLES: Record<View, string> = { menu: 'Menu', campfire: 'Campfire', save: 'Save', inn: 'Wayside Inn' };
 
-/** The map command menu: Continue, Quests, Items, Shop, Campfire, Save and (only while an offer exists) Inn. */
-export default function MapMenu({ onShop, onMerchant }: { onShop: () => void; onMerchant: () => void }) {
+/** The map command menu: Continue, Quests, Inventory, Shop, Campfire, Save and (only while an offer exists) Inn. */
+export default function MapMenu({ onShop, onMerchant, onItems, onQuests }: Record<'onShop' | 'onMerchant' | 'onItems' | 'onQuests', () => void>) {
   const merchant = useMerchant();
   const [view, setView] = useState<View | null>(null);
   const completed = useStore((s) => s.completed);
@@ -58,8 +57,8 @@ export default function MapMenu({ onShop, onMerchant }: { onShop: () => void; on
 
   const items: CommandItem[] = [
     { id: 'continue', label: 'Continue', detail: next ? next.quest.title : 'Nothing left to do', icon: <span aria-hidden="true">▶</span>, disabled: !next, reason: 'Every quest is cleared' },
-    { id: 'quests', label: 'Quests', detail: next ? `${next.island.name} quest board` : undefined, icon: <span aria-hidden="true">📋</span>, disabled: !next, reason: 'Every quest is cleared' },
-    { id: 'items', label: 'Items', detail: 'Potions, ethers, shields, tents, rest tokens and Tomes', icon: <TomeIcon size={20} /> },
+    { id: 'quests', label: 'Quests', detail: 'Your current quest and every open area', icon: <QuestScrollIcon size={20} /> },
+    { id: 'items', label: 'Inventory', detail: 'Potions, ethers, shields, tents, rest tokens and Tomes', icon: <BagIcon size={20} /> },
     { id: 'shop', label: 'Shop', detail: `${gold.toLocaleString()} gold · potions, ethers, shields, tents`, icon: <ShopIcon size={20} /> },
     ...(merchant
       ? [
@@ -82,9 +81,12 @@ export default function MapMenu({ onShop, onMerchant }: { onShop: () => void; on
     if (id === 'continue' && next) {
       close();
       navigate(`/island/${next.island.id}/quest/${next.quest.id}`);
-    } else if (id === 'quests' && next) {
+    } else if (id === 'quests') {
       close();
-      navigate(`/island/${next.island.id}`);
+      onQuests();
+    } else if (id === 'items') {
+      close();
+      onItems();
     } else if (id === 'shop') {
       close();
       onShop();
@@ -94,7 +96,7 @@ export default function MapMenu({ onShop, onMerchant }: { onShop: () => void; on
     } else if (id === 'bestiary') {
       close();
       navigate('/bestiary');
-    } else if (id === 'items' || id === 'campfire' || id === 'save' || id === 'inn') {
+    } else if (id === 'campfire' || id === 'save' || id === 'inn') {
       sfx('confirm');
       setView(id);
     }
@@ -104,9 +106,16 @@ export default function MapMenu({ onShop, onMerchant }: { onShop: () => void; on
 
   return (
     <>
-      <button className="btn" onClick={() => setView('menu')} aria-haspopup="dialog" aria-keyshortcuts="M" data-sfx="confirm">
-        ☰ Menu <kbd className="kbd kbd-desk" aria-hidden="true">M</kbd>
-        {innOffer && <span className="cmd-badge" aria-label="a wayside Inn is open"> !</span>}
+      <button type="button" className="map-icon" onClick={() => setView('menu')} aria-haspopup="dialog" aria-keyshortcuts="M" title="Menu (M)" data-sfx="confirm">
+        <span className="map-icon-glyph" aria-hidden="true">
+          ☰
+        </span>
+        <span>Menu</span>
+        {innOffer && (
+          <span className="map-icon-badge" role="img" aria-label="a wayside Inn is open">
+            !
+          </span>
+        )}
       </button>
       <BottomSheet open={view !== null} onClose={close} title={view ? TITLES[view] : 'Menu'} focusKey={view ?? ''}>
         {view === 'menu' && <CommandMenu items={items} onSelect={pick} onCancel={close} label="Map menu" memoryKey="map" autoFocus numberKeys />}
@@ -120,7 +129,6 @@ export default function MapMenu({ onShop, onMerchant }: { onShop: () => void; on
             ◀ Menu
           </button>
         )}
-        {view === 'items' && <ItemsWindow />}
         {view === 'campfire' && <CampfireWindow />}
         {view === 'save' && <SaveDialog />}
         {view === 'inn' && (
