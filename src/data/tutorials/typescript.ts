@@ -64,6 +64,42 @@ function parse(input: unknown) {
         },
         tryIt: 'Convert one of your JavaScript files to `.ts` with strict mode on, and fix every error.',
       },
+      {
+        title: 'Types exist only before the code runs',
+        body: `TypeScript checks at compile time. Passing a number to a function that wants a string is reported in your editor and by \`tsc\`, not while the program runs.
+
+When TypeScript is compiled to JavaScript, the annotations are erased. So they cannot check data at runtime, such as an API answer.`,
+        code: {
+          lang: 'ts',
+          src: `function shout(s: string): string { return s.toUpperCase(); }
+shout(5);          // error while compiling
+
+// the JavaScript that remains:
+// function shout(s) { return s.toUpperCase(); }`,
+        },
+      },
+      {
+        title: 'null, void and readonly',
+        body: `With \`strictNullChecks\`, part of \`strict\`, \`null\` and \`undefined\` are not allowed in other types unless you include them in a union.
+
+\`user!.name\` is a non-null assertion. It tells the compiler that \`user\` is not null or undefined, without any check at runtime. If you are wrong, it crashes. Prefer a real check.
+
+A function that returns nothing has the return type \`void\`. A \`readonly string[]\` is an array you cannot mutate: no \`push\`, and no assigning to an index.`,
+        code: {
+          lang: 'ts',
+          src: `let nickname: string | null = null;        // must be said explicitly
+
+function log(message: string): void { console.log(message); }
+
+function print(names: readonly string[]) {
+  names.push("x");                          // error: push does not exist here
+}
+
+const el = document.querySelector("#app");
+if (el) el.textContent = "Hi";              // a check, instead of el!`,
+        },
+        tryIt: 'Turn `strict` off and on in a small project, and compare the errors.',
+      },
     ],
     mistakes: [
       'Using `any` to silence errors: it switches type checking off.',
@@ -169,6 +205,49 @@ type PublicHero = Pick<Hero, 'name' | 'level'>;
 const expByLevel: Record<number, number> = { 1: 50, 2: 200 };`,
         },
       },
+      {
+        title: 'Utility types, one by one',
+        body: `They build a new type from an existing one, so you describe it only once:
+
+- \`Partial<User>\`: all properties optional. Good for updates.
+- \`Required<User>\`: the opposite, every property required.
+- \`Readonly<User>\`: every property read-only to the compiler.
+- \`Omit<User, "password">\`: without the password property. \`Pick\` keeps only those you name.
+- \`ReturnType<typeof fn>\`: the type that the function \`fn\` returns.
+
+Assigning to a \`readonly\` property is an error at compile time. At runtime, nothing stops it.`,
+        code: {
+          lang: 'ts',
+          src: `interface User { id: number; name: string; password: string }
+
+type PublicUser = Omit<User, "password">;        // { id; name }
+type UserUpdate = Partial<User>;                 // { id?; name?; password? }
+
+function makeHero() { return { name: "Ada", level: 3 }; }
+type Hero = ReturnType<typeof makeHero>;         // { name: string; level: number }`,
+        },
+      },
+      {
+        title: 'Extending, intersecting and asking for keys',
+        body: `\`interface Admin extends User\` has all of User's properties plus its own. An intersection, \`User & { role: "admin" }\`, does nearly the same for types: it has the members of both.
+
+\`keyof User\` is a union of the property names: \`"id" | "name" | "password"\`.
+
+\`typeof\` in a type captures the type of an existing value, so you need not write it again.`,
+        code: {
+          lang: 'ts',
+          src: `interface Admin extends User { role: "admin" }
+type AdminUser = User & { role: "admin" };
+
+function read<K extends keyof User>(user: User, key: K) { return user[key]; }
+read(ada, "name");        // fine
+read(ada, "nmae");        // error: a typo is found
+
+const config = { port: 3000, debug: true };
+type Config = typeof config;        // { port: number; debug: boolean }`,
+        },
+        tryIt: 'Write `updateUser(id: number, changes: Partial<User>)`, and call it with only a name.',
+      },
     ],
     mistakes: [
       'Copy-pasting near-identical types instead of deriving them with `Pick`/`Omit`.',
@@ -271,6 +350,62 @@ const res = await fetch('/api/hero/1');
 const hero = HeroSchema.parse(await res.json());   // throws if invalid`,
         },
         tryIt: 'Model a quiz attempt as a discriminated union (`in-progress` | `passed` | `failed`) and write an exhaustive `describe()` function.',
+      },
+      {
+        title: 'Types that calculate',
+        body: `A conditional type chooses a type: \`T extends string ? "yes" : "no"\` gives \`"yes"\` if \`T\` is assignable to \`string\`. Inside it, \`infer\` captures a part of the type, so you can use it.
+
+A mapped type transforms every property of a type. \`{ [K in keyof T]: boolean }\` has the same keys, all boolean.`,
+        code: {
+          lang: 'ts',
+          src: `type IsText<T> = T extends string ? "yes" : "no";
+type A = IsText<"hi">;                             // "yes"
+
+type Item<T> = T extends (infer E)[] ? E : never;
+type B = Item<string[]>;                           // string
+
+type Flags<T> = { [K in keyof T]: boolean };
+type C = Flags<{ name: string; age: number }>;     // { name: boolean; age: boolean }`,
+        },
+      },
+      {
+        title: 'Assertions: promises to the compiler',
+        body: `\`data as User\` checks nothing. If the API returns another shape, the program fails later, somewhere else. Validate data from outside instead.
+
+An assertion function is honest. With \`asserts value is string\`, it either throws or returns normally, and after that the compiler knows that \`value\` is a string.
+
+With \`const _x: never = shape\` in the \`default\` case, adding a new member to the union gives a compile error exactly where a case is missing.`,
+        code: {
+          lang: 'ts',
+          src: `function assertString(value: unknown): asserts value is string {
+  if (typeof value !== "string") throw new Error("Expected a string");
+}
+
+const input: unknown = JSON.parse('"hello"');
+assertString(input);
+input.toUpperCase();          // the compiler now knows it is a string`,
+        },
+      },
+      {
+        title: 'Declaration files and useful options',
+        body: `A \`.d.ts\` file contains type declarations without any code. Many packages include them. For others, the community provides packages such as \`@types/node\`, which describes Node's built-in APIs.
+
+Two options worth turning on:
+
+- \`noUncheckedIndexedAccess\`: \`arr[0]\` gets the type \`T | undefined\`, because the array may be empty.
+- \`isolatedModules\`: ensures that each file can be translated on its own, as Vite and esbuild do.`,
+        code: {
+          lang: 'json',
+          caption: 'tsconfig.json',
+          src: `{
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true
+  }
+}`,
+        },
+        tryIt: 'Turn on `noUncheckedIndexedAccess` in a project and fix one of the errors it finds.',
       },
     ],
     mistakes: [

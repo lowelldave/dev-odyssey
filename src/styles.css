@@ -2374,6 +2374,18 @@ a.note:focus-visible {
   font-size: 0.95rem;
   top: 2px;
 }
+/* numbered steps inside a lesson */
+.tutorial ol.lessons {
+  counter-reset: lesson;
+}
+.tutorial ol.lessons li {
+  counter-increment: lesson;
+}
+.tutorial ol.lessons li::before {
+  content: counter(lesson) '.';
+  font-size: 1rem;
+  top: 0;
+}
 /* quiz answers are tick boxes on the page */
 .paper .option {
   padding-left: 36px;

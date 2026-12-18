@@ -50,6 +50,26 @@ One machine can run many servers, so a port number picks the right one: \`80\` f
         },
         tryIt: 'Start the server above in any folder and open it in your browser. You are now both the client and the server!',
       },
+      {
+        title: 'Why packets, and why IPv6',
+        body: `Splitting data into packets has two advantages. Packets can take different routes around a busy or broken link, and if one is lost, only that piece is sent again.
+
+IPv4 has about 4.3 billion addresses, and they are running out. IPv6 was introduced because its address space is vastly larger.
+
+A port number identifies which service on a machine should receive the traffic. The address finds the building, and the port finds the door.`,
+      },
+      {
+        title: 'Latency, bandwidth and fragments',
+        body: `Two numbers describe a connection:
+
+- Latency is the delay before data starts arriving after a request. Distance is the main cause.
+- Bandwidth is how much data the connection can carry per unit of time, such as 100 megabits per second.
+
+A page made of many small files suffers most from latency, and a video download mostly from bandwidth.
+
+A URL can end with a fragment. In \`http://localhost:5173/about#team\`, \`#team\` points to a place inside the page. The browser keeps it to itself: it is not sent to the server.`,
+        tryIt: 'Compare the `time=` value of `ping` for a site in your country and one on another continent. That difference is latency.',
+      },
     ],
     mistakes: [
       'Using "internet" and "web" as if they mean the same thing: the web is one application of the internet.',
@@ -143,6 +163,47 @@ curl -i -X POST https://httpbin.org/post \\
         },
         tryIt: 'Open DevTools (F12) → Network, reload any site, click a request and find its method, status code and three response headers.',
       },
+      {
+        title: 'Methods and codes that get mixed up',
+        body: `\`PUT\` replaces the whole resource with what you send. \`PATCH\` changes only the fields you include.
+
+Two more status codes to know:
+
+- \`429 Too Many Requests\`: the client has sent too many requests and is being rate limited. Wait before you try again.
+- \`503 Service Unavailable\`: the server is overloaded or down for maintenance. This is the server's problem, not yours.`,
+        code: {
+          lang: 'text',
+          src: `Stored:                { "name": "Ada", "city": "Paris" }
+
+PATCH { "city": "Rome" }  ->  { "name": "Ada", "city": "Rome" }
+PUT   { "city": "Rome" }  ->  { "city": "Rome" }        the name is gone`,
+        },
+      },
+      {
+        title: 'Cookies and the Authorization header',
+        body: `HTTP is stateless, so each request must say who is calling. There are two common ways:
+
+- The server answers with \`Set-Cookie\`. That asks the browser to store a cookie and send it back on later requests to that site.
+- The client sends an \`Authorization\` header that carries credentials or a token identifying the caller. APIs often use this.`,
+        code: {
+          lang: 'http',
+          src: `HTTP/1.1 200 OK
+Set-Cookie: session=abc123; HttpOnly; Secure
+
+GET /api/me HTTP/1.1
+Cookie: session=abc123
+
+GET /api/me HTTP/1.1
+Authorization: Bearer eyJhbGciOi...`,
+        },
+      },
+      {
+        title: 'HTTPS and newer versions',
+        body: `With HTTPS, a TLS certificate lets the browser verify that the server really belongs to the domain it claims. The connection is then encrypted.
+
+HTTP/2 and HTTP/3 keep the same semantics: methods, headers and status codes do not change for you. They are more efficient, because many requests are multiplexed, which means they share one connection at the same time.`,
+        tryIt: "Click the icon left of the address in your browser, and look at who issued the site's certificate and when it expires.",
+      },
     ],
     mistakes: [
       'Using GET for actions that change data (like `/deleteUser?id=5`): crawlers and prefetchers will happily trigger it.',
@@ -227,6 +288,27 @@ example.com.      3600  IN  TXT    "google-site-verification=abc123"`,
 
 Changes are not instant: old answers stay cached until their TTL expires. Lower the TTL a day before a migration so the switch is fast.`,
       },
+      {
+        title: 'Subdomains and TXT records',
+        body: `A subdomain is a name below a domain, such as \`blog\` in \`blog.example.com\`. You create it with a record in your own zone; you do not buy it separately.
+
+A \`TXT\` record holds text. Services use it to prove that you own a domain, and it holds email policies such as SPF, which lists the servers that may send mail for you.`,
+        code: {
+          lang: 'text',
+          src: `blog.example.com.   CNAME   ada.github.io.
+example.com.        TXT     "google-site-verification=abc123"
+example.com.        TXT     "v=spf1 include:_spf.google.com ~all"`,
+        },
+      },
+      {
+        title: 'Moving a site, and when DNS fails',
+        body: `Before you move a site to a new server, lower the record's TTL a day ahead, for example from a day to five minutes. Caches then expire sooner, and the switch takes effect quickly. Afterwards, raise it again.
+
+If the lookup of a domain fails, the browser cannot find an IP address. It has nobody to talk to, so no HTTP request is ever sent. You see an error such as \`DNS_PROBE_FINISHED_NXDOMAIN\`, not a 404.
+
+DNS uses port 53 by default, usually over UDP.`,
+        tryIt: 'Open `http://this-name-does-not-exist-12345.com` with the Network tab open. There is no status code, because there was no response.',
+      },
     ],
     mistakes: [
       'Putting a CNAME on the root domain (`example.com`): most DNS providers do not allow it; use A/ALIAS records instead.',
@@ -310,6 +392,42 @@ Every change you make re-runs some of these stages. The earlier the stage, the m
         title: 'Measure it',
         body: `The Performance panel records everything the browser does. Look for long yellow scripting blocks and purple layout blocks. Lighthouse summarises page speed using the Core Web Vitals.`,
         tryIt: 'Record a page load in DevTools → Performance. Find one "Layout" and one "Paint" event in the timeline.',
+      },
+      {
+        title: 'Engines and the main thread',
+        body: `Every browser has an engine that draws pages: Chrome and Edge use Blink, Firefox uses Gecko, and Safari uses WebKit. That is why you test in more than one browser.
+
+A tab has one main thread. It runs your JavaScript plus much of the style, layout and paint work. A long task blocks everything else, so the page freezes and does not react to clicks. Split long work up, or move it to a Web Worker.
+
+The DOM is not the HTML file the server sent. It is a live tree: the parser repairs mistakes in it, and JavaScript can change it. "View source" shows the file, and the Elements panel shows the DOM.`,
+      },
+      {
+        title: 'What delays the first paint',
+        body: `CSS is render-blocking. The browser waits for stylesheets in the \`<head>\`, to avoid showing unstyled content. A very large one delays the first paint.
+
+Scripts with \`async\` run as soon as each has finished downloading, so their order is not certain. With \`defer\`, they run in order, after the HTML has been parsed.
+
+In the last rendering step, compositing, the painted layers are combined into the final image on the screen.`,
+        code: {
+          lang: 'html',
+          src: `<link rel="stylesheet" href="/app.css">          <!-- blocks rendering -->
+<script src="/stats.js" async></script>           <!-- runs whenever it is ready -->
+<script src="/app.js" defer></script>             <!-- in order, after parsing -->`,
+        },
+      },
+      {
+        title: 'Download less',
+        body: `With \`loading="lazy"\`, the browser does not load an image until it is near the viewport. Use it for images further down the page, not for the first one.
+
+On a repeat visit, the HTTP cache lets the browser avoid downloading unchanged files again. The server controls that with the \`Cache-Control\` header.
+
+The Network panel in DevTools shows each request with its status, size and timing.`,
+        code: {
+          lang: 'html',
+          src: `<img src="/hero.jpg" alt="Castle at dawn" width="1200" height="600">
+<img src="/map.jpg" alt="Map of the kingdom" width="800" height="600" loading="lazy">`,
+        },
+        tryIt: 'Reload a page with the Network panel open, and look for files served from the disk or memory cache.',
       },
     ],
     mistakes: [

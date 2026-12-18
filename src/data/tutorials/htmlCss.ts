@@ -70,6 +70,34 @@ Every meaningful image needs \`alt\` text describing it. Purely decorative image
         },
         tryIt: 'Rewrite a page you built earlier using landmarks, a proper heading order and alt text.',
       },
+      {
+        title: 'The right element for text',
+        body: `- \`<ol>\` is an ordered list, for steps that must be done in a particular order. \`<ul>\` is for lists where the order does not matter.
+- \`<strong>\` conveys importance, while \`<b>\` is only a visual emphasis without extra meaning.
+- \`<time>\` marks up a date or time in a form that machines can read, in its \`datetime\` attribute.
+- \`<figure>\` with \`<figcaption>\` pairs an image with its caption.`,
+        code: {
+          lang: 'html',
+          src: `<ol>
+  <li>Boil the water.</li>
+  <li>Add the tea.</li>
+</ol>
+
+<p><strong>Do not</strong> open before <time datetime="2026-03-01">1 March</time>.</p>
+
+<figure>
+  <img src="knight.jpg" alt="A knight on a white horse">
+  <figcaption>Sir Ada, painted in 1480.</figcaption>
+</figure>`,
+        },
+      },
+      {
+        title: 'Doctype and link text',
+        body: `\`<!DOCTYPE html>\` in the first line makes the browser render in standards mode. Without it, the browser imitates mistakes of the 1990s, and your layout may break.
+
+Link text should make sense on its own. Screen reader users can jump from link to link, and search engines read the text too. "Read our pricing guide" is good; "click here" says nothing.`,
+        tryIt: 'Read only the links of your page aloud. Can you tell where each one goes?',
+      },
     ],
     mistakes: [
       'Several `<main>` elements on one page, or none at all.',
@@ -166,6 +194,48 @@ button:focus-visible {
         },
         tryIt: 'Complete your whole form using only Tab, Shift+Tab, Space and Enter.',
       },
+      {
+        title: 'The right attributes for each field',
+        body: `- \`inputmode="numeric"\` asks for a number keyboard on phones without changing the input type. Good for codes, where \`type="number"\` would be wrong.
+- \`pattern="[0-9]{5}"\` accepts exactly five digits.
+- \`type="password"\` masks the characters on the screen. It does not encrypt anything.
+- Radio buttons become mutually exclusive by sharing the same \`name\`.`,
+        code: {
+          lang: 'html',
+          src: `<label for="zip">Postcode</label>
+<input id="zip" name="zip" inputmode="numeric" pattern="[0-9]{5}" required>
+
+<fieldset>
+  <legend>Delivery</legend>
+  <label><input type="radio" name="delivery" value="normal"> Normal</label>
+  <label><input type="radio" name="delivery" value="express"> Express</label>
+</fieldset>`,
+        },
+      },
+      {
+        title: 'Sending the form',
+        body: `With \`method="get"\`, the field values go into the URL: good for a search, because the result can be bookmarked. With \`method="post"\`, they are sent in the request body: right for data that changes something, and for anything private.
+
+Checks in the browser are a convenience for honest users. Anyone can bypass client-side checks, for example with \`curl\`, so the server must validate everything again.`,
+      },
+      {
+        title: 'Errors and focus for everyone',
+        body: `WCAG, the Web Content Accessibility Guidelines, is the standard that describes what an accessible page needs.
+
+- Connect an error message to its input with \`aria-describedby\`. Screen readers then announce it along with the field.
+- Never write \`outline: none\` without a replacement. Keyboard users could no longer see which element has focus.`,
+        code: {
+          lang: 'html',
+          src: `<label for="email">Email</label>
+<input id="email" type="email" aria-invalid="true" aria-describedby="email-error">
+<p id="email-error">Enter an address like ada@example.com.</p>
+
+<style>
+  :focus-visible { outline: 3px solid royalblue; outline-offset: 2px; }
+</style>`,
+        },
+        tryIt: 'Put the mouse away and fill in your form using only Tab, Space and Enter.',
+      },
     ],
     mistakes: [
       'Using `placeholder` instead of `<label>`.',
@@ -250,6 +320,49 @@ button:focus-visible {
 
 Keep specificity low: style with classes, not IDs, and you rarely fight the cascade.`,
         tryIt: 'Create two conflicting rules for the same element and predict which wins before checking in DevTools (crossed-out rules lost).',
+      },
+      {
+        title: 'Do the sums',
+        body: `With the default \`content-box\`, padding and border are added to the width. With \`width: 200px\`, \`padding: 20px\` and \`border: 5px solid\`, the box is 200 + 2 × 20 + 2 × 5 = 250px wide on the screen.
+
+Shorthands go clockwise from the top:
+
+- Two values, \`padding: 10px 20px\`: 10px top and bottom, 20px left and right.
+- Four values, \`margin: 5px 10px 15px 20px\`: top, right, bottom, left. The bottom gets 15px.
+
+An \`outline\` is drawn around the element without taking up any layout space, so nothing moves when it appears.`,
+      },
+      {
+        title: 'Centring, collapsing and inline-block',
+        body: `\`margin: 0 auto\` centres a block horizontally, but only if it has a width, or a max-width, smaller than its container.
+
+Margin collapsing: the adjoining vertical margins of two blocks combine into one, the larger. Two paragraphs with 20px and 30px are 30px apart, not 50px. In a flex or grid container, it does not happen.
+
+\`inline-block\` keeps an element in the flow of the text, but lets you set its width and height.`,
+        code: {
+          lang: 'css',
+          src: `.page  { max-width: 60rem; margin: 0 auto; }
+.badge { display: inline-block; width: 4rem; height: 1.5rem; }`,
+        },
+      },
+      {
+        title: 'Who wins, and rem',
+        body: `Specificity decides between rules that match the same element, from strong to weak: an inline \`style\` attribute, an \`#id\`, a \`.class\`, an element name. So \`.item\` beats \`ul li\`, however many element names the other selector has.
+
+\`@layer\` puts rules into groups with an explicit order of priority. A later layer wins over an earlier one, whatever the specificity.
+
+\`rem\` is relative to the font size of the root element, \`<html>\`. \`em\` is relative to the element's own font size.`,
+        code: {
+          lang: 'css',
+          src: `@layer base, components;
+
+@layer base       { #menu a { color: blue; } }
+@layer components { .link   { color: green; } }   /* wins: its layer is later */
+
+html { font-size: 16px; }
+h1   { font-size: 2rem; }                          /* 32px */`,
+        },
+        tryIt: 'Inspect a crossed-out rule in DevTools and find out which rule beat it, and why.',
       },
     ],
     mistakes: [
@@ -337,6 +450,56 @@ Keep specificity low: style with classes, not IDs, and you rarely fight the casc
 img { max-width: 100%; height: auto; }`,
         },
         tryIt: 'Use DevTools device mode to check your layout at 375px, 768px and 1280px wide.',
+      },
+      {
+        title: 'The viewport and its units',
+        body: `Without the viewport meta tag, phones lay a page out at a wide desktop width and zoom out. With it, they use the width of the device.
+
+- \`1vw\` is 1% of the viewport's width.
+- \`100vh\` can be too tall on phones, because the browser's toolbars show and hide. \`100dvh\` accounts for them, so use \`min-height: 100dvh\` for a full-screen section.
+- Set font sizes in \`rem\`: they follow the font size the user chose in the browser. Pixels ignore it.`,
+        code: {
+          lang: 'html',
+          src: `<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  .hero { min-height: 100dvh; }
+  h1 { font-size: clamp(2rem, 6vw, 4rem); }
+</style>`,
+        },
+      },
+      {
+        title: 'Images that fit',
+        body: `\`max-width: 100%\` stops an image from growing wider than its container. \`aspect-ratio: 16 / 9\` keeps a box at that proportion while its width changes, so the page does not jump during loading.
+
+With \`srcset\` and \`sizes\`, you offer the same image in several widths and the browser picks the best file. A phone then does not download the desktop version.`,
+        code: {
+          lang: 'html',
+          src: `<img src="map-800.jpg"
+     srcset="map-400.jpg 400w, map-800.jpg 800w, map-1600.jpg 1600w"
+     sizes="(max-width: 600px) 100vw, 50vw"
+     alt="Map of the kingdom"
+     style="max-width: 100%; height: auto; aspect-ratio: 16 / 9">`,
+        },
+      },
+      {
+        title: 'Sharing space, centring and container queries',
+        body: `\`flex: 1\` lets a child grow to share the free space equally with its flexible siblings.
+
+\`place-items: center\` on a grid container centres a child both ways: two lines, and the oldest problem in CSS is solved.
+
+A container query styles an element by the size of its container instead of the viewport. The same card can then be narrow in a sidebar and wide in the main column.`,
+        code: {
+          lang: 'css',
+          src: `.row > * { flex: 1; }
+
+.centre { display: grid; place-items: center; }
+
+.card-slot { container-type: inline-size; }
+@container (min-width: 400px) {
+  .card { display: flex; }
+}`,
+        },
+        tryIt: 'Put the same card in a narrow and a wide column, and change its layout with a container query.',
       },
     ],
     mistakes: [

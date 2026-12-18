@@ -9,7 +9,7 @@ function inline(text: string): ReactNode[] {
   );
 }
 
-/** Paragraphs separated by blank lines; lines starting with "- " become a list. */
+/** Paragraphs separated by blank lines; lines starting with "- " or "1. " become a list. */
 export function Rich({ text }: { text: string }) {
   return (
     <>
@@ -22,6 +22,15 @@ export function Rich({ text }: { text: string }) {
                 <li key={j}>{inline(l.trim().slice(2))}</li>
               ))}
             </ul>
+          );
+        }
+        if (lines.every((l) => /^\d+\. /.test(l.trim()))) {
+          return (
+            <ol key={i} className="lessons">
+              {lines.map((l, j) => (
+                <li key={j}>{inline(l.trim().replace(/^\d+\. /, ''))}</li>
+              ))}
+            </ol>
           );
         }
         return <p key={i}>{inline(block.replace(/\n/g, ' '))}</p>;

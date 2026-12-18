@@ -62,6 +62,50 @@ dist/
 *.log`,
         },
       },
+      {
+        title: 'Create or copy a repository',
+        body: `\`git init\` creates a new repository in the current folder. \`git clone\` copies an existing remote repository, with its history, to your machine.
+
+Git is the version control tool on your computer. GitHub is a hosting service built around Git repositories, with pull requests and more. You can use Git without GitHub.`,
+        code: {
+          lang: 'shell',
+          src: `git init                                            # a new project
+git clone https://github.com/ada/quest-log.git      # an existing one`,
+        },
+      },
+      {
+        title: 'Commits and HEAD',
+        body: `A commit is a snapshot of the project, with a message, an author and a link to its parent. \`git commit -m "message"\` records the staged changes as a new commit.
+
+Write what the commit does: "Add email validation to signup form" beats "fix stuff".
+
+\`HEAD\` is a pointer to the commit you have checked out, usually by way of a branch.
+
+You made a typo in your latest message and have not pushed? \`git commit --amend\` fixes it.`,
+        code: {
+          lang: 'shell',
+          src: `git commit -m "Add email validation to signup form"
+git commit --amend -m "Add email validation to the signup form"`,
+        },
+      },
+      {
+        title: 'Keep secrets out, and put work aside',
+        body: `Never commit a \`.env\` file with real API keys to a public repository. Bots find keys within minutes.
+
+\`.gitignore\` only affects files that Git does not track yet. A file that was already committed stays tracked until you remove it with \`git rm --cached\`.
+
+\`git stash\` temporarily shelves uncommitted changes and returns you to a clean state. \`git stash pop\` brings them back.`,
+        code: {
+          lang: 'shell',
+          src: `echo "dist/" >> .gitignore
+git rm -r --cached dist
+git commit -m "Stop tracking build output"
+
+git stash            # work is put aside
+git stash pop        # and back again`,
+        },
+        tryIt: 'Change a file, run `git stash`, look at the file, and bring the change back.',
+      },
     ],
     mistakes: [
       'Committing `node_modules` or `.env` files.',
@@ -149,6 +193,46 @@ git rebase origin/main
 # fix any conflicts, then: git add <file> && git rebase --continue`,
         },
       },
+      {
+        title: 'Fast-forward, and backing out',
+        body: `If the target branch has no new commits since you branched off, Git only moves its pointer forward: a fast-forward. If both sides have new commits, they have diverged and Git creates a merge commit.
+
+In the middle of a messy conflict, \`git merge --abort\` abandons the merge and returns to the state before it.
+
+Keep feature branches short-lived. They reduce merge conflicts and make reviews easier.`,
+        code: {
+          lang: 'text',
+          src: `fast-forward:   A - B(main) - C - D(feature)      main moves to D
+
+diverged:       A - B - E(main)
+                     \\- C - D(feature)            a merge commit joins E and D`,
+        },
+      },
+      {
+        title: 'Looking at and picking commits',
+        body: `\`git log --graph --oneline --all\` draws a text diagram of all branches and merges.
+
+\`origin/main\` is your local, read-only copy of where \`main\` was on the remote at the last fetch. \`git fetch\` updates it.
+
+\`git cherry-pick <hash>\` copies a single commit from another branch onto the current one, for example one bug fix that a release needs.`,
+        code: {
+          lang: 'shell',
+          src: `git fetch
+git log --graph --oneline --all
+git cherry-pick 4f2c1ab`,
+        },
+      },
+      {
+        title: 'Tidy up before you share',
+        body: `\`git rebase -i HEAD~3\` opens the last three commits for editing. You can reorder them, squash several into one, or change a message. Do this only with commits that you have not shared.`,
+        code: {
+          lang: 'text',
+          src: `pick   a1b2c3d Add login form
+squash d4e5f6a Fix typo
+squash 7a8b9c0 Fix it properly`,
+        },
+        tryIt: 'Make three tiny commits in a test repository and squash them into one.',
+      },
     ],
     mistakes: [
       'Working directly on `main` for everything.',
@@ -233,6 +317,41 @@ Players asked for a night theme (#12).
 git remote add upstream https://github.com/<owner>/<their-repo>.git
 git fetch upstream && git rebase upstream/main   # stay up to date`,
         },
+      },
+      {
+        title: 'Logging in, and pushing with care',
+        body: `GitHub does not accept your account password for Git over HTTPS. Use a credential manager, which signs you in through the browser, a personal access token, or an SSH key.
+
+After a rebase you must force a push. \`git push --force-with-lease\` refuses to overwrite commits on the remote that you have not seen. Plain \`--force\` would delete a teammate's work without a warning.`,
+        code: {
+          lang: 'shell',
+          src: `ssh-keygen -t ed25519 -C "my laptop"     # add the .pub file in GitHub's settings
+ssh -T git@github.com
+
+git push --force-with-lease`,
+        },
+      },
+      {
+        title: 'More about pull requests',
+        body: `- A draft pull request is marked as work in progress. It cannot be merged until you mark it ready.
+- \`Fixes #12\` in the description closes issue 12 automatically when the PR is merged.
+- A conflict means that the base branch and the PR changed the same lines in different ways. A person must decide which is right.
+
+A good review comment is specific, respectful and explains why: "This runs a query per row. Could we load them together?" helps; "Bad code" does not.`,
+      },
+      {
+        title: 'Rules for a repository',
+        body: `- Branch protection can require reviews and passing status checks before anyone merges into \`main\`.
+- A \`CODEOWNERS\` file requests a review automatically from the owners of the changed paths.
+- \`CONTRIBUTING.md\` explains how to contribute: setup, style and tests.`,
+        code: {
+          lang: 'text',
+          caption: '.github/CODEOWNERS',
+          src: `# path          owners
+/docs/          @ada
+/src/payments/  @ada/payments-team`,
+        },
+        tryIt: 'Turn on branch protection for `main` in one of your repositories, and try to push to it directly.',
       },
     ],
     mistakes: [
@@ -324,6 +443,44 @@ export default [
   { rules: { 'no-unused-vars': 'warn' } },
 ];`,
         },
+      },
+      {
+        title: 'Lockfile and node_modules',
+        body: `\`package.json\` gives ranges. \`package-lock.json\` records the exact versions, so commit it: installs are then reproducible across machines.
+
+Do not commit \`node_modules\`. It is huge, and it is regenerated from those two files at any time. It belongs in \`.gitignore\`. In CI, use \`npm ci\`, which installs exactly what the lockfile says.
+
+In semantic versioning, a new major version, such as 2.0.0 to 3.0.0, signals backwards-incompatible changes. Read its release notes before you upgrade.`,
+      },
+      {
+        title: 'Choosing and checking packages',
+        body: `Before you add a dependency, check that it is maintained, widely used and free of known vulnerabilities. Each one is code from a stranger that runs in your project.
+
+- \`npm outdated\` shows packages with a newer version available.
+- \`npm audit\` checks your installed packages for known security vulnerabilities.
+- \`npx\` runs a package's command, and downloads it temporarily if needed.`,
+        code: {
+          lang: 'shell',
+          src: `npm outdated
+npm audit
+npx prettier --check .       # no need to install it first`,
+        },
+      },
+      {
+        title: 'ES modules and ESLint',
+        body: `\`"type": "module"\` in \`package.json\` makes Node load your \`.js\` files as ES modules, with \`import\` and \`export\`. Without it, they are CommonJS, with \`require\`.
+
+ESLint analyses your code statically, which means without running it. It finds likely bugs and broken rules, such as a variable that is never used. Prettier only takes care of the formatting.`,
+        code: {
+          lang: 'json',
+          caption: 'package.json',
+          src: `{
+  "name": "quest-cli",
+  "type": "module",
+  "scripts": { "lint": "eslint .", "format": "prettier --write ." }
+}`,
+        },
+        tryIt: 'Run `npm outdated` and `npm audit` in one of your projects, and look up one package from the list.',
       },
     ],
     mistakes: [

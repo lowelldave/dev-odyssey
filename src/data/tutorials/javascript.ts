@@ -68,6 +68,39 @@ for (const member of party) console.log(member);`,
         },
         tryIt: 'Write a loop that prints the levels 1 to 10 and the EXP needed for each, where EXP = level × level × 50.',
       },
+      {
+        title: 'Strings and numbers',
+        body: `Template literals are written with backticks. They support \`\${expression}\` inside the text and may span several lines.
+
+\`||\` gives the right side if the left is falsy, so \`"" || "guest"\` is \`"guest"\`. \`??\` does so only for \`null\` and \`undefined\`, so \`"" ?? "guest"\` stays \`""\`.
+
+\`parseInt("42px")\` reads digits until something else comes, and returns 42. \`Number("42px")\` is \`NaN\`, which means "not a number". \`NaN\` is not equal even to itself, so check with \`Number.isNaN(x)\`.`,
+        code: {
+          lang: 'js',
+          src: `const name = "" || "guest";
+console.log(\`Hello \${name},
+you have \${parseInt("42px")} coins.\`);
+
+Number("42px");                   // NaN
+NaN === NaN;                      // false
+Number.isNaN(Number("42px"));     // true`,
+        },
+      },
+      {
+        title: 'Arrays, and what const really means',
+        body: `\`typeof []\` is \`"object"\`, so it cannot tell you whether something is an array. \`Array.isArray(x)\` can.
+
+\`const\` prevents reassignment, not mutation. You cannot make the name point to something else, but you can change what is inside the array or object.`,
+        code: {
+          lang: 'js',
+          src: `Array.isArray([1, 2]);      // true
+
+const arr = [];
+arr.push(1);                // fine: arr is now [1]
+arr = [2];                  // TypeError: assignment to constant variable`,
+        },
+        tryIt: 'Predict the result of `0 || 5` and `0 ?? 5`, then check in the console.',
+      },
     ],
     mistakes: [
       'Using `==` instead of `===`.',
@@ -165,6 +198,57 @@ nextId(); // 2`,
         },
         tryIt: 'Write `makeWallet(start)` that returns `{ spend(n), balance() }` and refuses to go below zero.',
       },
+      {
+        title: 'Parameters and destructuring',
+        body: `A default value is used when an argument is missing. Rest parameters collect all the arguments that are left into an array.
+
+Destructuring takes values out of an array by position, or out of an object by name.`,
+        code: {
+          lang: 'js',
+          src: `function greet(name = "friend") { return "Hi " + name; }
+greet();                        // "Hi friend"
+
+function sum(...nums) {         // nums is an array of all arguments
+  return nums.reduce((total, n) => total + n, 0);
+}
+sum(1, 2, 3);                   // 6
+
+const [first, second] = [10, 20, 30];     // second is 20
+const { city } = { name: "Ada", city: "Paris" };`,
+        },
+      },
+      {
+        title: 'Sorting, and pure functions',
+        body: `Without a compare function, \`sort\` compares values as text. So \`[10, 1, 5].sort()\` gives \`[1, 10, 5]\`. Pass a function to sort numbers.
+
+\`sort\` changes the original array. \`toSorted()\`, from ES2023, returns a sorted copy.
+
+A pure function always gives the same output for the same inputs, and causes no side effects: it changes nothing outside. Pure functions are easy to test and to trust.`,
+        code: {
+          lang: 'js',
+          src: `[10, 1, 5].sort();                          // [1, 10, 5]  as text
+[10, 1, 5].sort((a, b) => a - b);           // [1, 5, 10]
+
+const scores = [30, 10, 20];
+const sorted = scores.toSorted((a, b) => a - b);   // scores is unchanged`,
+        },
+      },
+      {
+        title: 'Arrow functions, this, and using names too early',
+        body: `Arrow functions do not have their own \`this\`. They use the \`this\` of the code around them. That is handy in callbacks, and wrong for methods of an object.
+
+A \`let\` or \`const\` variable cannot be used before its line has run: \`console.log(y); let y = 5;\` throws a \`ReferenceError\`.`,
+        code: {
+          lang: 'js',
+          src: `const timer = {
+  seconds: 0,
+  start() {
+    setInterval(() => this.seconds++, 1000);   // this is timer
+  },
+};`,
+        },
+        tryIt: 'Change the arrow function above to `function () { … }` and find out why `seconds` stays 0.',
+      },
     ],
     mistakes: [
       'Forgetting `return` in a function with a `{}` body: it returns `undefined`.',
@@ -257,6 +341,58 @@ form.addEventListener('submit', (event) => {
 });`,
         },
         tryIt: 'Combine all the snippets into a working to-do list. Add a `.done` CSS class with `text-decoration: line-through`.',
+      },
+      {
+        title: 'Reading and changing elements',
+        body: `- \`el.classList.toggle("done")\` adds the class if it is missing and removes it if it is present.
+- \`el.remove()\` takes the element out of the DOM.
+- \`data-id="5"\` in the HTML is \`el.dataset.id\` in JavaScript. The value is always a string.
+- \`querySelectorAll\` returns a static NodeList of all matches. It has \`forEach\`, and does not grow when you add elements later.`,
+        code: {
+          lang: 'js',
+          src: `// <li class="quest" data-id="5">Find the sword</li>
+const el = document.querySelector(".quest");
+
+el.classList.toggle("done");
+console.log(el.dataset.id);         // "5"
+el.remove();`,
+        },
+      },
+      {
+        title: 'How events travel',
+        body: `Attach a handler with \`el.addEventListener("click", fn)\`. Pass the function itself, without calling it.
+
+An event bubbles: it starts at the target and travels up through its ancestors. \`event.stopPropagation()\` stops that. Use it rarely, because other code may rely on the event.
+
+With \`{ once: true }\`, the listener is removed automatically after it has run once.`,
+        code: {
+          lang: 'js',
+          src: `document.querySelector(".card").addEventListener("click", openCard);
+
+document.querySelector(".card button").addEventListener("click", (event) => {
+  event.stopPropagation();          // the card's handler does not run
+  like();
+});
+
+startButton.addEventListener("click", playIntro, { once: true });`,
+        },
+      },
+      {
+        title: 'Forms, and when the page is ready',
+        body: `Listen for \`submit\` on the form, not for \`click\` on its button. \`submit\` also catches people who press Enter in a field.
+
+\`DOMContentLoaded\` fires when the HTML has been parsed, without waiting for images. \`load\` waits for everything. Scripts with \`defer\` or \`type="module"\` run after parsing anyway, so they rarely need either.`,
+        code: {
+          lang: 'js',
+          src: `form.addEventListener("submit", (event) => {
+  event.preventDefault();                       // no page reload
+  const data = new FormData(form);
+  addQuest(data.get("title"));
+});
+
+document.addEventListener("DOMContentLoaded", () => console.log("HTML is ready"));`,
+        },
+        tryIt: 'Submit your form once with the mouse and once with Enter. Both must work.',
       },
     ],
     mistakes: [
@@ -353,6 +489,59 @@ Promise.resolve().then(() => console.log('3'));
 console.log('2');
 // prints 1, 2, 3, 4`,
         },
+      },
+      {
+        title: 'Several promises at once',
+        body: `Two \`await\`s in a row add up their times. With \`await Promise.all([fa(), fb()])\`, the calls overlap, so it takes about as long as the slowest one.
+
+- \`Promise.all\` rejects immediately, with that reason, if one of them fails.
+- \`Promise.allSettled\` waits for every promise to finish, whether it succeeds or fails, and tells you each outcome.
+- \`Promise.race\` gives you the first promise to settle, success or failure.
+
+\`finally\` runs in either case, which makes it the place to hide a loading indicator.`,
+        code: {
+          lang: 'js',
+          src: `const [user, quests] = await Promise.all([loadUser(), loadQuests()]);
+
+const results = await Promise.allSettled([loadUser(), loadQuests()]);
+results.forEach((r) => console.log(r.status));      // "fulfilled" or "rejected"
+
+loadQuests().then(show).catch(showError).finally(hideSpinner);`,
+        },
+      },
+      {
+        title: 'Sending JSON, and cancelling',
+        body: `To send an object, turn it into text with \`JSON.stringify\` and say what it is with the \`Content-Type\` header. \`JSON.parse\` does the opposite: it converts a JSON string into a JavaScript value.
+
+An \`AbortController\` cancels a \`fetch\` in flight, for example when the user types a new search.`,
+        code: {
+          lang: 'js',
+          src: `const controller = new AbortController();
+
+const res = await fetch("/api/quests", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ title: "Find the sword" }),
+  signal: controller.signal,
+});
+
+controller.abort();       // a fetch still running rejects with an AbortError`,
+        },
+      },
+      {
+        title: 'Loops and timers',
+        body: `\`forEach\` ignores the promises that an async callback returns, so the code after it does not wait. Use \`for...of\` to go one by one, or \`Promise.all\` with \`map\` to run them together.
+
+\`setTimeout(fn, 1000)\` is not exact. It guarantees that \`fn\` runs no sooner than after 1000 ms, and only once the call stack is free.`,
+        code: {
+          lang: 'js',
+          src: `items.forEach(async (i) => { await save(i); });
+console.log("saved?");                       // runs before anything is saved
+
+for (const i of items) await save(i);        // one after the other
+await Promise.all(items.map((i) => save(i))); // together`,
+        },
+        tryIt: 'Load three things with three `await`s and then with `Promise.all`, and compare the times in the Network tab.',
       },
     ],
     mistakes: [
