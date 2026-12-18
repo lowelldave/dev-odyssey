@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { foeOf } from '../../data/monsters';
 import { armBattle } from '../../lib/battleNav';
@@ -6,7 +6,9 @@ import {
   type BattleQuestion,
   type GoldAward,
   COMBO_LENGTH,
+  ETHER_MP,
   HINT_COST,
+  POTION_HP,
   chargeTurns,
   drawQuestions,
   hitDamage,
@@ -26,12 +28,11 @@ import { sfx } from '../../lib/sound';
 import { useNow } from '../../lib/useNow';
 import { mpNow, useStore } from '../../store';
 import type { Island, Quest, QuizCheckpoint } from '../../types';
-import { GoldCoinIcon, HintButtonFace, HintCard, PotionIcon, ShieldIcon } from '../art';
+import { Bar, type BarProps, GoldCoinIcon, HintBulbIcon, HintCard, PotionIcon, ShieldIcon } from '../art';
 import { InnPrompt } from '../Celebration';
 import CommandMenu, { type CommandItem } from '../ui/CommandMenu';
 import DefeatModal from './DefeatModal';
 import InlineText from '../ui/InlineText';
-import StatBar from '../ui/StatBar';
 import BattleStage from './BattleStage';
 import { attackFor } from './fx/attacks';
 import { type BarsApi, type BattleFxApi, type EffectId, type PlayOpts, useBattleFx } from './useBattleFx';
@@ -67,16 +68,34 @@ function showHint() {
   requestAnimationFrame(() => document.querySelector('.battle .jr-hint-card')?.scrollIntoView({ block: 'nearest' }));
 }
 
-/** one fighter's HP in the slim strip under the pinned stage */
-function PinHp({ name, value, text, max, foe }: { name: string; value: number; text?: number; max: number; foe?: boolean }) {
+/** one figure over the stage: a name and number on one line with a thin meter under them */
+function Vital({ name, label, text, children, ...bar }: BarProps & { name: string; label: string; text?: number; children?: ReactNode }) {
   return (
-    <span className={`pin-hp-one ${foe ? 'is-foe' : ''}`}>
-      <span className="pin-hp-name">{name}</span>
-      <span className="pin-hp-bar">
-        <span style={{ transform: `scaleX(${Math.max(0, Math.min(1, value / max))})` }} />
+    <div className={`vital vital-${bar.kind}`}>
+      <span className="vital-name">
+        {name}
+        {children}
       </span>
-      <span className="pin-hp-num">{Math.round(text ?? value)}</span>
-    </span>
+      <span className="vital-num">
+        {Math.round(text ?? bar.value)}
+        <span>/{bar.max}</span>
+      </span>
+      <Bar {...bar} label={label} notches={false} />
+    </div>
+  );
+}
+
+/** one help button: what it is, how many are left, and what it does, or in the same place why it can't be used now */
+function Tool({ tone, name, icon, count, effect, why, off, shortcut, onUse }: { tone: 'hint' | 'potion' | 'ether'; name: string; icon: ReactNode; count?: number; effect: string; why?: string; off: boolean; shortcut: string; onUse: () => void }) {
+  return (
+    <button type="button" className={`tool tool-${tone}`} aria-disabled={off || undefined} aria-keyshortcuts={shortcut} title={`${name} (${shortcut})`} data-sfx="none" onClick={onUse}>
+      {icon}
+      <span className="tool-name">
+        {name}
+        {!!count && <span className="tool-count"> ×{count}</span>}
+      </span>
+      <span className="tool-sub">{why ?? effect}</span>
+    </button>
   );
 }
 
@@ -167,7 +186,7 @@ export default function BattleQuiz({
   const [missed, setMissed] = useState<number[]>([]);
   // long fights: right or wrong for each question answered so far (drives the progress strip)
   const [results, setResults] = useState<boolean[]>([]);
-  // unaided correct answers in a row (0 to COMBO_LENGTH - 1; it resets when a critical lands)
+  // unaided correct answers in a row (0 to COMBO_LENGTH; a full combo stays lit until the next question)
   const [combo, setCombo] = useState(0);
   // hero criticals landed, which make the monster bar drop double
   const [crits, setCrits] = useState(0);
@@ -434,7 +453,7 @@ export default function BattleQuiz({
   const hintKey = q ? `${key}#${q.poolIndex}` : '';
   const hintBought = training ? freeHints.has(hintKey) : !!hintsBought[hintKey];
   const hintState: 'ready' | 'bought' | 'no-hint' | 'no-mp' = !q?.hint ? 'no-hint' : hintBought ? 'bought' : !training && mpValue < HINT_COST ? 'no-mp' : 'ready';
-  const hintReason = hintState === 'no-hint' ? 'No hint for this question' : hintState === 'no-mp' ? `Needs ${HINT_COST} MP` : undefined;
+  const hintReason = hintState === 'no-hint' ? 'No hint here' : hintState === 'no-mp' ? `Needs ${HINT_COST} MP` : hintState === 'bought' ? 'Shown' : undefined;
 
   const useHint = useCallback(() => {
     if (!q || phase !== 'asking') return;
@@ -471,7 +490,7 @@ export default function BattleQuiz({
 
   const potionState: 'ready' | 'none' | 'used' | 'full' = potions === 0 ? 'none' : potionUsedAt === idx ? 'used' : party.hp.value >= hpMax ? 'full' : 'ready';
   const potionReason =
-    potionState === 'none' ? 'No potions. Buy them at the shop' : potionState === 'used' ? 'One potion per question' : potionState === 'full' ? 'HP is already full' : undefined;
+    potionState === 'none' ? 'None left' : potionState === 'used' ? 'Used' : potionState === 'full' ? 'HP full' : undefined;
 
   // drinking never answers or scores a question and never moves focus
   const drink = useCallback(() => {
@@ -513,7 +532,7 @@ export default function BattleQuiz({
   const mpMax = party.mp.max;
   const etherState: 'ready' | 'none' | 'used' | 'full' = ethers === 0 ? 'none' : etherUsedAt === idx ? 'used' : party.mp.value >= mpMax ? 'full' : 'ready';
   const etherReason =
-    etherState === 'none' ? 'No ethers. Buy them at the shop' : etherState === 'used' ? 'One ether per question' : etherState === 'full' ? 'MP is already full' : undefined;
+    etherState === 'none' ? 'None left' : etherState === 'used' ? 'Used' : etherState === 'full' ? 'MP full' : undefined;
 
   const drinkMp = useCallback(() => {
     if (training || (phase !== 'asking' && phase !== 'resolved') || fleeAsk || introing) return;
@@ -568,7 +587,7 @@ export default function BattleQuiz({
     const aided = hintBought;
     if (right) {
       const comboNow = aided ? combo : combo + 1;
-      const crit = isHeroCrit(comboNow, !!q.weak, aided);
+      const crit = isHeroCrit(comboNow, aided);
       const weakCrit = crit && !!q.weak;
       const critsNow = crits + (crit ? 1 : 0);
       const broken = charged;
@@ -576,7 +595,7 @@ export default function BattleQuiz({
       const hpAfter = monsterHpLeft(rules, n, need, correct + 1, critsNow);
       // below the pass mark the bar shows what it really lost; from the pass mark on, the hit's full strength (overkill)
       const dealt = correct + 1 >= need ? dmgPerHit * (crit ? 2 : 1) : hpBefore - hpAfter;
-      if (!aided) setCombo(crit && comboNow >= COMBO_LENGTH ? 0 : comboNow);
+      setCombo(comboNow);
       setCrits(critsNow);
       setCorrect((c) => c + 1);
       setLastHit({ crit, weakCrit, broken, shown: dealt });
@@ -640,6 +659,8 @@ export default function BattleQuiz({
       // the monster telegraphs a charge before the question can be answered
       if (chargedAt.includes(idx + 1)) void fxApi.current?.play('charge').catch(() => undefined);
       resolving.current = false;
+      // a full combo was spent on its critical: start the next one
+      if (combo >= COMBO_LENGTH) setCombo(0);
       setIdx(idx + 1);
       setPicked(null);
       askedAt.current = Date.now();
@@ -749,25 +770,6 @@ export default function BattleQuiz({
     if (idx === 0) return;
     showQuestion();
   }, [idx]);
-  // are the HP bars on screen, or hidden above or behind the pinned stage?
-  const platesRef = useRef<HTMLDivElement>(null);
-  const [platesSeen, setPlatesSeen] = useState(true);
-  const loaded = phase !== 'loading';
-  useEffect(() => {
-    const plates = platesRef.current;
-    if (!plates) return;
-    const check = () => {
-      const pin = document.querySelector('.battle-pin')?.getBoundingClientRect().bottom ?? 0;
-      setPlatesSeen(plates.getBoundingClientRect().bottom > pin + 60);
-    };
-    check();
-    window.addEventListener('scroll', check, { passive: true });
-    window.addEventListener('resize', check);
-    return () => {
-      window.removeEventListener('scroll', check);
-      window.removeEventListener('resize', check);
-    };
-  }, [loaded]);
   const backdrop = foe.boss ? 'lair' : island.region;
 
   const menuItems: CommandItem[] = useMemo(() => {
@@ -790,9 +792,30 @@ export default function BattleQuiz({
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>
-      {training && <p className="training-banner">TRAINING · no HP lost · no rewards</p>}
+      <div className="battle-pin">
+        <BattleStage ref={fx.stageRef} backdrop={backdrop} family={foe.family} boss={foe.boss} color={island.color} />
+        {/* hero on the left and the enemy on the right, above where each stands */}
+        <div className="vitals">
+          {/* out of the way of the hero's close-up in the finishing blow */}
+          <div className={`vitals-side ${monsterShown === 0 ? 'is-away' : ''}`}>
+            <Vital kind="hp" name="Hero" label="Hero HP" value={held.hero?.b ?? party.hp.value} text={held.hero?.t} max={hpMax} wounded={!held.hero && party.hp.state === 'wounded'} ko={held.hero ? held.hero.b <= 0 : party.hp.state === 'ko'} flash={hitsKey > 0} flashKey={hitsKey}>
+              {shieldUp && <ShieldIcon size={13} title="Auto-shield ready" />}
+            </Vital>
+            <Vital kind="mp" name="MP" label="Hero MP" value={held.mp?.b ?? party.mp.value} text={held.mp?.t} max={party.mp.max} />
+          </div>
+          <div className="vitals-side is-foe">
+            <Vital kind="monster" name={foe.name} label={`${foe.name} HP`} value={held.monster?.b ?? monsterShown} text={held.monster?.t} max={rules.monsterHp} />
+          </div>
+        </div>
+      </div>
+
+      <div className="battle-body">
+      <header className="battle-head">
+        <h1 className="battle-title">
+          <span aria-hidden="true">{island.emoji}</span> {quest.title}
+        </h1>
       {fighting && (
-        <div className="flee-row">
+        <div className={`flee-row ${fleeAsk ? 'is-asking' : ''}`}>
           {training ? (
             <button className="btn btn-ghost btn-sm" onClick={backToLesson} aria-keyshortcuts="Escape" data-sfx="back">
               Leave training <kbd className="kbd">Esc</kbd>
@@ -818,58 +841,8 @@ export default function BattleQuiz({
           )}
         </div>
       )}
-      <div className="battle-pin">
-        <BattleStage ref={fx.stageRef} backdrop={backdrop} family={foe.family} boss={foe.boss} color={island.color} />
-        {/* the HP plates have scrolled away under the stage: keep both fighters' HP in view (the plates stay the accessible version) */}
-        {fighting && !platesSeen && (
-          <div className="pin-hp" aria-hidden="true">
-            <PinHp name="Hero" value={held.hero?.b ?? party.hp.value} text={held.hero?.t} max={hpMax} />
-            <PinHp name={foe.name} value={held.monster?.b ?? monsterShown} text={held.monster?.t} max={rules.monsterHp} foe />
-          </div>
-        )}
-      </div>
-
-      {/* hero on the left and the enemy on the right, matching where each stands on the stage */}
-      <div className="battle-plates" ref={platesRef}>
-        <div className="plate">
-          <strong>Hero</strong>
-          <StatBar kind="hp" title="HP" value={held.hero?.b ?? party.hp.value} textValue={held.hero?.t} max={hpMax} wounded={!held.hero && party.hp.state === 'wounded'} ko={held.hero ? held.hero.b <= 0 : party.hp.state === 'ko'} paused={party.hp.paused} flash={hitsKey > 0} flashKey={hitsKey} status={training ? 'Safe in training' : undefined} />
-          <StatBar kind="mp" title="MP" value={held.mp?.b ?? party.mp.value} textValue={held.mp?.t} max={party.mp.max} />
-          {fighting && (
-            <p className="combo" aria-hidden="true">
-              <span className="combo-pips">
-                {Array.from({ length: COMBO_LENGTH }, (_, i) => (
-                  <span key={i} className={`combo-pip ${i < combo ? 'is-on' : ''}`} />
-                ))}
-              </span>
-              Combo {combo}/{COMBO_LENGTH}
-            </p>
-          )}
-          {!training && (shieldUp || deflected || potions > 0 || ethers > 0) && (
-            <p className="plate-status small">
-              {(shieldUp || deflected) && (
-                <span>
-                  <ShieldIcon size={14} broken={!shieldUp} /> {shieldUp ? 'Shield ready' : 'Shield used'}
-                </span>
-              )}
-              {potions > 0 && (
-                <span>
-                  <PotionIcon size={14} /> ×{potions}
-                </span>
-              )}
-              {ethers > 0 && (
-                <span>
-                  <PotionIcon size={14} tone="ether" /> ×{ethers}
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-        <div className="plate">
-          <strong>{foe.name}</strong>
-          <StatBar kind="monster" title="HP" value={held.monster?.b ?? monsterShown} textValue={held.monster?.t} max={rules.monsterHp} showValue />
-        </div>
-      </div>
+      </header>
+      {training && <p className="training-note">Training · no HP lost · no rewards</p>}
 
       {(phase === 'asking' || phase === 'resolved') && q && (
         <section className="battle-q" aria-label={`Question ${idx + 1} of ${total}`}>
@@ -880,11 +853,19 @@ export default function BattleQuiz({
               ))}
             </div>
           )}
-          <p className="eyebrow">
+          <p className="battle-count">
             {rules.long
               ? `Question ${idx + 1} of ${total} · ${correct} correct · ${need} to win`
-              : `Question ${idx + 1} of ${total} · ${need} correct to win`}
+              : `Question ${idx + 1} of ${total} · ${need} to win`}
             {q.weak && <span className="tag tag-weak">Weak spot</span>}
+            <span className="combo" title={`Combo ${combo} of ${COMBO_LENGTH}: every ${COMBO_LENGTH}rd correct answer in a row is a critical hit`} aria-hidden="true">
+              Combo
+              <span className="combo-pips">
+                {Array.from({ length: COMBO_LENGTH }, (_, i) => (
+                  <span key={i} className={`combo-pip ${i < combo ? 'is-on' : ''}`} />
+                ))}
+              </span>
+            </span>
           </p>
           {/* announced through the status line when the question opens, so the tag itself is not a live region */}
           {charged && phase === 'asking' && <p className="charge-tag">{chargeText}</p>}
@@ -905,65 +886,13 @@ export default function BattleQuiz({
             className="answers"
           />
           <div className="battle-tools">
-          <div className="hint-row">
-            <button
-              type="button"
-              className={`jr-hint-btn ${hintState === 'bought' ? 'is-bought' : ''}`}
-              aria-disabled={hintState === 'no-hint' || hintState === 'no-mp' || picked !== null ? true : undefined}
-              aria-describedby={hintReason ? 'hint-why' : undefined}
-              aria-keyshortcuts="H"
-              data-sfx="none"
-              onClick={() => hintState === 'ready' && picked === null && useHint()}
-            >
-              <HintButtonFace state={hintState} cost={HINT_COST} free={training} />
-              <kbd className="kbd">H</kbd>
-            </button>
-            {hintReason && (
-              <span id="hint-why" className="jr-hint-reason">
-                {hintReason}
-              </span>
+            <Tool tone="hint" name="Hint" icon={<HintBulbIcon size={18} />} effect={training ? 'Free' : `${HINT_COST} MP`} why={hintReason} off={hintState !== 'ready' || picked !== null} shortcut="H" onUse={() => picked === null && (hintState === 'ready' ? useHint() : hintState !== 'bought' && sfx('error'))} />
+            {!training && (
+              <>
+                <Tool tone="potion" name="Potion" icon={<PotionIcon size={18} empty={potions === 0} />} count={potions} effect={`+${POTION_HP} HP`} why={potionReason} off={potionState !== 'ready'} shortcut="P" onUse={drink} />
+                <Tool tone="ether" name="Ether" icon={<PotionIcon size={18} tone="ether" empty={ethers === 0} />} count={ethers} effect={`+${ETHER_MP} MP`} why={etherReason} off={etherState !== 'ready'} shortcut="E" onUse={drinkMp} />
+              </>
             )}
-          </div>
-          {!training && (
-          <div className="hint-row">
-            <button
-              type="button"
-              className="jr-potion-btn"
-              aria-disabled={potionState === 'ready' ? undefined : true}
-              aria-describedby={potionReason ? 'potion-why' : undefined}
-              aria-keyshortcuts="P"
-              data-sfx="none"
-              onClick={drink}
-            >
-              <PotionIcon size={18} empty={potions === 0} /> Potion ×{potions} <kbd className="kbd">P</kbd>
-            </button>
-            {potionReason && (
-              <span id="potion-why" className="jr-hint-reason">
-                {potionReason}
-              </span>
-            )}
-          </div>
-          )}
-          {!training && (
-          <div className="hint-row">
-            <button
-              type="button"
-              className="jr-potion-btn jr-ether-btn"
-              aria-disabled={etherState === 'ready' ? undefined : true}
-              aria-describedby={etherReason ? 'ether-why' : undefined}
-              aria-keyshortcuts="E"
-              data-sfx="none"
-              onClick={drinkMp}
-            >
-              <PotionIcon size={18} tone="ether" empty={ethers === 0} /> Ether ×{ethers} <kbd className="kbd">E</kbd>
-            </button>
-            {etherReason && (
-              <span id="ether-why" className="jr-hint-reason">
-                {etherReason}
-              </span>
-            )}
-          </div>
-          )}
           </div>
           {hintBought && q.hint && <HintCard><InlineText text={q.hint} /></HintCard>}
 
@@ -1107,6 +1036,7 @@ export default function BattleQuiz({
           {practiceWin && innOffer && <InnPrompt />}
         </div>
       )}
+      </div>
     </div>
   );
 }

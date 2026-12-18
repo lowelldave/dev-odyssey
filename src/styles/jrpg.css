@@ -156,24 +156,6 @@
 .jr-ko-tint { filter: none; opacity: 0.7; transform: rotate(90deg); transform-origin: 50% 100%; }
 
 /* ---------- hint UI (works on paper and on blue windows) ---------- */
-.jr-hint-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding: 6px 12px;
-  font: 700 14px var(--pixel);
-  color: var(--text);
-  background: var(--slot);
-  border: 2px solid var(--gold);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.jr-hint-btn:hover:not([aria-disabled='true']) { background: color-mix(in srgb, var(--gold) 22%, transparent); }
-.jr-hint-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.jr-hint-btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; border-style: dashed; }
-.jr-hint-btn.is-bought { border-style: solid; border-color: var(--ok); }
-.jr-hint-reason { font: 500 12px Inter, system-ui, sans-serif; color: var(--muted); }
 .jr-hint-card {
   display: flex;
   gap: 10px;
@@ -287,12 +269,11 @@
 }
 .skin-pixel .jb { border-radius: 0; }
 .skin-pixel .jb-fill { transition-timing-function: steps(6, end); }
-.skin-pixel .jr-dlg-name, .skin-pixel .jr-hint-btn, .skin-pixel .jr-toast { border-radius: 0; }
+.skin-pixel .jr-dlg-name, .skin-pixel .tool, .skin-pixel .jr-toast { border-radius: 0; }
 .skin-pixel .paper, .skin-pixel .paper * { image-rendering: auto; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 680px) {
-  .jr-hint-btn { min-height: 48px; }
   .jr-dmg { font-size: 18px; }
 }
 

@@ -4,8 +4,9 @@
    ================================================================ */
 :root { --hud-h: 59px; --stage-h: 220px; }
 @media (max-height: 900px) { :root { --stage-h: 180px; } }
-@media (max-width: 680px) { :root { --stage-h: 140px; } }
-@media (max-width: 680px) and (max-height: 760px), (max-height: 640px) { :root { --stage-h: 104px; } }
+@media (max-width: 680px) { :root { --stage-h: 204px; } }
+@media (max-width: 680px) and (max-height: 760px) { :root { --stage-h: 180px; } }
+@media (max-height: 640px) { :root { --stage-h: 140px; } }
 
 .battle-pin { position: relative; }
 .battle .battle-pin > .battle-stage { height: var(--stage-h); }
@@ -18,27 +19,76 @@ html:has(.battle-pin) { scroll-padding-top: calc(var(--hud-h) + 10px); }
   /* under the intro card (z-index 8) */
   .battle-pin { position: sticky; top: var(--hud-h); z-index: 5; }
   /* ...and below the pinned stage, not behind it */
-  html:has(.battle-pin) { scroll-padding-top: calc(var(--hud-h) + var(--stage-h) + 32px); }
+  html:has(.battle-pin) { scroll-padding-top: calc(var(--hud-h) + var(--stage-h) + 12px); }
 }
 
-/* slim HP strip: hangs below the stage without moving the page; shown only while the full plates are out of sight */
-.pin-hp {
-  position: absolute; left: 0; right: 0; top: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-  height: 24px; padding: 0 8px; align-items: center; box-sizing: border-box;
-  color: #fff; background: #1a1228; border-radius: 0 0 6px 6px; font: 700 12px/1 var(--pixel);
+/* one panel: the stage fills its top edge to edge, the quiz follows on the parchment below */
+.battle-panel.paper {
+  --edge: #24304a; padding: 0; overflow: clip;
+  border: 3px solid var(--edge); border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 100%, rgba(110, 70, 20, 0.22), transparent 70%), #efe2c2;
+  box-shadow: 0 10px 18px -6px rgba(10, 8, 25, 0.5);
 }
-.pin-hp-one { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.pin-hp-name { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pin-hp-bar { flex: 1 1 0; min-width: 24px; height: 8px; overflow: hidden; border-radius: 2px; background: #463a5e; }
-.pin-hp-bar > span { display: block; height: 100%; background: #4cc26a; transform-origin: 0 50%; transition: transform 200ms ease-out; }
-.pin-hp-one.is-foe .pin-hp-bar > span { background: #f0554b; }
-.pin-hp-num { flex: none; }
-@media (prefers-reduced-motion: reduce) { .pin-hp-bar > span { transition: none; } }
+.battle-panel.is-boss { --edge: #8f3b2c; background-color: #f0d9bf; }
+.battle-panel .battle { gap: 0; }
+.battle-panel .battle-stage, .battle-panel .gx-intro { border-radius: 0; }
+.battle-pin { border-bottom: 3px solid var(--edge); }
+.battle-body { display: grid; gap: 8px; min-width: 0; padding: 12px 20px 20px; }
+.battle-body > * { min-width: 0; }
 
-/* a short title sheet, so the fight starts near the top of the screen */
-.battle-page .quest-head { padding-top: 14px; padding-bottom: 12px; }
-.battle-page .quest-head .eyebrow { margin: 0 0 2px; }
-.battle-page .quest-head h1 { margin: 0; font-size: clamp(1.5rem, 3.4vw, 2rem); }
+/* HP and MP over the top corners of the stage */
+.vitals {
+  position: absolute; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: 8px 10px; pointer-events: none; color: #fff; font: 700 13px/1.1 var(--pixel); text-shadow: 0 1px 2px #0b0820, 0 0 3px #0b0820;
+}
+.vitals-side { display: grid; gap: 5px; flex: 0 1 230px; min-width: 0; padding: 6px 8px; border-radius: 6px; background: rgba(11, 8, 32, 0.68); }
+.vitals-side { transition: opacity 200ms ease-out; }
+.vitals-side.is-away { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .vitals-side { transition: none; } }
+.vital { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: end; }
+.vital-name { display: flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.vital-num > span { opacity: 0.75; font-size: 0.85em; }
+.vital .jb { --jb-h: 9px; grid-column: 1 / -1; border-width: 1px; box-shadow: none; background: #463a5e; }
+/* MP is secondary: name, thin meter and number on one line */
+.vital-mp { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; font-size: 11px; }
+.vital-mp .jb { --jb-h: 6px; grid-column: 2; grid-row: 1; }
 
-/* the paper's wax seal hangs over the top right corner: keep the flee prompt's text and buttons clear of it */
-@media (max-width: 680px) { .battle-page .flee-confirm { padding-right: 44px; } }
+/* the quest title is a small line at the top of the quiz, with Flee beside it */
+.battle-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+.battle-panel .battle-title { flex: 1 1 0; min-width: 0; margin: 0; font: 700 14px/1.3 var(--pixel); color: var(--muted); overflow-wrap: anywhere; }
+.flee-row.is-asking { flex: 1 0 100%; }
+.battle-count { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 6px; font: 600 13px/1.3 var(--pixel); color: #b3261e; }
+.battle-count .tag-weak { margin-left: 0; }
+.battle-count .combo { margin: 0 0 0 auto; }
+/* Hint, Potion and Ether: one row of small buttons, each as wide as its text */
+.battle-tools { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.tool {
+  --tone: var(--gold); position: relative; display: grid; grid-template-columns: auto auto; column-gap: 6px; align-items: center;
+  min-height: 34px; padding: 3px 9px 3px 7px; text-align: left; color: var(--text); cursor: pointer;
+  background: color-mix(in srgb, var(--tone) 14%, transparent); border: 0; border-radius: 6px;
+}
+/* easy to tap although it looks small */
+.tool::after { content: ''; position: absolute; inset: -5px -3px; }
+.tool-potion { --tone: #d63a5c; }
+.tool-ether { --tone: #4a6aef; }
+.tool > svg { grid-row: 1 / 3; }
+.tool-name { font: 700 12px/1.15 var(--pixel); white-space: nowrap; }
+.tool-sub { font: 500 11px/1.15 Inter, system-ui, sans-serif; color: var(--muted); }
+.tool:hover:not([aria-disabled='true']) { background: color-mix(in srgb, var(--tone) 28%, transparent); }
+.tool:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tool[aria-disabled='true'] { background: rgba(120, 85, 35, 0.08); cursor: default; }
+.tool[aria-disabled='true'] > svg { opacity: 0.45; }
+.tool[aria-disabled='true'] .tool-name { color: var(--muted); }
+
+.training-note { margin: 0; font: 700 12px/1.3 var(--pixel); color: var(--accent); }
+
+@media (max-width: 680px) {
+  .battle-body { padding: 10px 14px 16px; }
+  .vitals { padding: 5px 6px; gap: 8px; font-size: 12px; }
+  .vitals-side { gap: 2px; padding: 3px 6px; flex-basis: 42%; }
+  .vital { gap: 2px 6px; }
+}
+@media (max-width: 360px) {
+  .battle-tools { gap: 4px; }
+  .tool { column-gap: 4px; padding: 3px 6px 3px 5px; }
+}

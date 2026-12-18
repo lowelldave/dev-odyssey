@@ -1,4 +1,4 @@
-/* Combo pips on the hero plate and the "Charging!" tag by the question. Animations are added by the effects layer. */
+/* Combo pips by the question count and the "Charging!" tag by the question. Animations are added by the effects layer. */
 .combo { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 0.8rem; color: var(--muted); }
 .combo-pips { display: inline-flex; gap: 4px; }
 .combo-pip { width: 10px; height: 10px; border: 2px solid var(--line); border-radius: 50%; background: transparent; }

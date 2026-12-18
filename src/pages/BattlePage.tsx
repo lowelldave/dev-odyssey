@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import BattleQuiz from '../components/battle/BattleQuiz';
-import Paper from '../components/Paper';
 import { ISLAND_MAP } from '../data';
 import { disarmBattle, isBattleArmed } from '../lib/battleNav';
 import { isQuestUnlocked, questKey } from '../lib/game';
@@ -61,15 +60,7 @@ export default function BattlePage() {
 
   return (
     <div className="quest-page battle-page" style={{ ['--c' as string]: island.color }}>
-      <header className="quest-head window paper">
-        <Paper tape="both" />
-        <p className="eyebrow">
-          {quest.boss ? '🐉 Boss ' : `${island.emoji} ${island.name} · `}{training ? 'training' : 'battle'}{quest.boss && ` · ${island.emoji} ${island.name}`}
-        </p>
-        <h1>{quest.title}</h1>
-      </header>
-      <section id="battle" className={`card paper checkpoint ${quest.boss ? 'boss-window' : ''}`}>
-        <Paper tape="left" seal={quest.boss ? 'gold' : 'red'} />
+      <section id="battle" className={`paper battle-panel ${quest.boss ? 'is-boss' : ''}`}>
         <BattleQuiz key={location.key} island={island} quest={quest} checkpoint={quest.checkpoint} next={next} lessonPath={lesson} mode={training ? 'training' : 'battle'} />
       </section>
     </div>

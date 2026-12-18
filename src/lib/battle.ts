@@ -78,9 +78,10 @@ export const COMBO_LENGTH = 3;
 
 /**
  * Is a correct answer a hero critical? `combo` counts the unaided correct answers in a row INCLUDING this one.
- * A weak-spot question answered without a hint is critical whatever the combo. A hinted answer never is.
+ * Only the combo counts: weak-spot questions are drawn often, so making them critical too made nearly every hit one.
+ * A hinted answer never is.
  */
-export const isHeroCrit = (combo: number, weak: boolean, hinted: boolean) => !hinted && (weak || combo >= COMBO_LENGTH);
+export const isHeroCrit = (combo: number, hinted: boolean) => !hinted && combo >= COMBO_LENGTH;
 
 /**
  * Monster HP after `correct` right answers, `crits` of them critical (worth double). Never shows a win that has not
