@@ -1,4 +1,10 @@
+import { BattleHero } from '../battle/models/BattleHero';
+import type { Pose } from '../battle/models/util';
 import { Svg, INK, shade } from './util';
+
+/** the battle model standing straight, cropped to head and shoulders by the frame; the sword points down, out of the picture */
+const HERO_BUST: Pose = { rot: { sword: 180, cape: 6 } };
+const HERO_BUST_KO: Pose = { ...HERO_BUST, face: 'ko' };
 
 export type PortraitWho = 'sage' | 'hero' | 'innkeeper' | 'campfire' | 'crystal' | 'merchant';
 export interface PortraitProps {
@@ -37,15 +43,8 @@ function Face({ who, ko }: { who: PortraitWho; ko: boolean }) {
       );
     case 'hero':
       return (
-        <g opacity={ko ? 0.8 : 1}>
-          <path d="M8 48 L10 36 Q24 30 38 36 L40 48 Z" fill={ko ? '#7a6a6a' : '#d9452a'} stroke={INK} strokeWidth="1.2" />
-          <path d="M16 36 Q24 42 32 36 L30 40 Q24 44 18 40 Z" fill="#ffd34d" stroke={INK} strokeWidth="1" />
-          <ellipse cx="24" cy="22" rx="9.5" ry="10.5" fill={ko ? '#d8c4b0' : skin} stroke={INK} strokeWidth="1.2" />
-          <path d="M13 22 Q12 8 24 8 Q36 8 35 22 Q33 14 24 14 Q15 14 13 22 Z" fill="#6b3d1f" stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
-          <path d="M26 8 L33 4 L31 11 Z" fill="#6b3d1f" stroke={INK} strokeWidth="1" strokeLinejoin="round" />
-          {eye(20, 23)}
-          {eye(28, 23)}
-          <path d={ko ? 'M21 30 Q24 28 27 30' : 'M21 29 Q24 31.5 27 29'} fill="none" stroke={INK} strokeWidth="1.2" strokeLinecap="round" />
+        <g transform="translate(24 90) scale(0.72)" opacity={ko ? 0.85 : 1} style={ko ? { filter: 'saturate(0.45)' } : undefined}>
+          <BattleHero pose={ko ? HERO_BUST_KO : HERO_BUST} shadow={false} />
         </g>
       );
     case 'innkeeper':
@@ -115,8 +114,10 @@ export function Portrait({ who, size = 48, ko = false, className, title }: Portr
       <rect x="1" y="1" width="54" height="54" rx="5" fill={INK} />
       <rect x="3" y="3" width="50" height="50" rx="4" fill={fc} />
       <rect x="4" y="4" width="48" height="48" rx="3" fill={bg} />
-      <g clipPath={`url(#${id})`} transform="translate(4 4)">
-        <Face who={who} ko={ko} />
+      <g clipPath={`url(#${id})`}>
+        <g transform="translate(4 4)">
+          <Face who={who} ko={ko} />
+        </g>
       </g>
       <rect x="4" y="4" width="48" height="48" rx="3" fill="none" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
     </Svg>

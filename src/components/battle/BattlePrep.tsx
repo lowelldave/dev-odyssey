@@ -11,6 +11,8 @@ import { PotionIcon, ShieldIcon } from '../art';
 import EtherButton from '../EtherButton';
 import TentButton from '../TentButton';
 import StatBar from '../ui/StatBar';
+import { landmarkOf } from '../Overworld';
+import { preloadBackdrop } from './Backdrop';
 import MonsterPortrait from './MonsterPortrait';
 import { preloadBattleFx } from './useBattleFx';
 
@@ -43,10 +45,11 @@ export default function BattlePrep({ island, quest, checkpoint }: { island: Isla
   // a long fight needs a full kit: warn when HP is not full or no potion is left
   const underPrepared = rules.long && (party.hp.value < party.hp.max || items.potion === 0);
 
-  // start fetching the effects chunk now, so it is ready before the first hit (the map and lessons never load it)
+  // start fetching the effects chunk and the area's picture now, so they are ready before the fight (the map and lessons never load them)
   useEffect(() => {
     void preloadBattleFx();
-  }, []);
+    preloadBackdrop(landmarkOf(island));
+  }, [island]);
 
   const begin = (mode: 'battle' | 'training' = 'battle') => {
     sfx('confirm');

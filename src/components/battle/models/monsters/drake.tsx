@@ -1,6 +1,6 @@
 /**
- * Drake (Timeout family), redrawn as a proper dragon. Faces LEFT. Rears up on four legs: head and neck up front, wings folded
- * on the back, tail trailing down behind. Minion about 84 tall. Boss adds a double horn crown, spine spikes, gold chest armour, wing claws and a tail blade.
+ * Drake (Timeout family): a horned dragon with a plated belly. Faces LEFT. Minion about 84 tall.
+ * Boss adds a second pair of horns, back spikes, gold chest armour, wing claws and a tail blade.
  * Tree: root > body > neckA > neckB > head > jaw
  *                   > wingN > wingNTip ; wingF > wingFTip
  *                   > foreNU > foreNL ; foreFU > foreFL ; hindNU > hindNL ; hindFU > hindFL
@@ -9,24 +9,32 @@
  * Wings: positive swings the arm BACK and down (folds). wingTip: positive folds the tip back along the body.
  * Tail parts point right (+x) at 0: positive bends DOWN, negative curls up.
  */
-import { BONE, Faces, GOLD, OUT, P, hurtEyes, ol, ol2, rimStroke, type Pal } from '../util';
+import { BONE, Faces, GOLD, OUT, P, hurtEyes, ol, ol2, shade, type Pal } from '../util';
+import { Limb, claws } from './limb';
 
+const CREAM = '#f3dfae';
+
+/**
+ * One wing, drawn in one piece on the shoulder joint, so it never splits in two. The wrist joint only carries the thumb claw.
+ * The far wing is hidden behind this one when seen from the side: its joints stay for the animations, without a drawing.
+ */
+const WING = 'M-1,5 Q-7,-9 2,-22 Q7,-42 24,-50 Q30,-43 42,-41 Q36,-32 44,-22 Q35,-18 36,-5 Q26,-8 18,3 Q10,0 5,7Z';
 function Wing({ side, p, boss }: { side: 'N' | 'F'; p: Pal; boss: boolean }) {
-  const far = side === 'F';
-  const mem = far ? p.md : p.lt;
-  const bone = far ? p.dd : p.dk;
+  if (side === 'F') return <P n="wingF" x={-2} y={-12}><P n="wingFTip" x={0.5} y={-20} /></P>;
+  const fingers = 'M3,-21 Q11,-38 24,-49 M3,-21 Q20,-36 41,-40.4 M3,-21 Q22,-27 43,-22 M3,-21 Q20,-18 35.4,-6 M3,-21 Q13,-12 17.6,2';
   return (
-    <P n={`wing${side}`} x={far ? -2 : 8} y={-12}>
-      {/* inner wing: curved arm bone and a scalloped arm membrane */}
-      <path d="M1,-19 Q11,-10 25,-4 Q18,-3 16,4 Q9,1 4,5 Q1,-8 1,-19Z" fill={mem} {...ol} />
-      <path d="M0,3 Q-5,-9 0.5,-20" stroke={OUT} strokeWidth={6} fill="none" strokeLinecap="round" />
-      <path d="M0,3 Q-5,-9 0.5,-20" stroke={bone} strokeWidth={3.4} fill="none" strokeLinecap="round" />
-      <P n={`wing${side}Tip`} x={0.5} y={-20}>
-        {/* outer wing: curved leading edge, three finger bones, scalloped trailing edge */}
-        <path d="M0,0 Q3,-20 18,-29 Q30,-27 39,-21 Q31,-16 40,-7 Q33,-5 33,4 Q23,-1 15,6 Q9,2 3,4Z" fill={mem} {...ol} />
-        <path d="M1,-1 Q4,-19 18,-29 M6,-12 L39,-21 M6,-12 L40,-7 M6,-12 L33,4" stroke={bone} strokeWidth={1.5} fill="none" strokeLinecap="round" />
-        <circle cx={6} cy={-12} r={2.2} fill={bone} stroke={OUT} strokeWidth={0.7} />
-        {boss && <path d="M16,-29 L22,-38 L24,-27Z" fill={BONE} {...ol2} />}
+    <P n="wingN" x={8} y={-12}>
+      <path d={WING} fill={p.lt} {...ol} />
+      <path d="M3,-21 Q20,-36 41,-40.4 Q36,-32 44,-22 Q22,-27 3,-21Z M3,-21 Q20,-18 35.4,-6 Q26,-8 18,3 Q13,-12 3,-21Z" fill={p.md} opacity={0.75} />
+      <path d="M0,4 Q-2,-8 3,-20 Q11,-9 17.6,2 Q10,0 5,7Z" fill={p.dk} opacity={0.35} />
+      <path d="M11,-31 Q16,-40 23,-45.6 M14,-27.6 Q24,-34 34,-37 M15,-22 Q26,-22.6 36,-19.6 M12,-14 Q18,-10 23,-6" stroke={p.hi} strokeWidth={1.1} fill="none" strokeLinecap="round" opacity={0.75} />
+      <path d={fingers} stroke={OUT} strokeWidth={3} fill="none" strokeLinecap="round" />
+      <path d={fingers} stroke={p.dk} strokeWidth={1.6} fill="none" strokeLinecap="round" />
+      <path d="M0,4 Q-5.4,-9 2.6,-21 Q8,-40 23,-49" stroke={OUT} strokeWidth={6.4} fill="none" strokeLinecap="round" />
+      <path d="M0,4 Q-5.4,-9 2.6,-21 Q8,-40 23,-49" stroke={p.dk} strokeWidth={3.8} fill="none" strokeLinecap="round" />
+      <path d="M-2.4,-3 Q-4.6,-11 1.4,-20 Q6.6,-37 18,-45.6" stroke={p.lt} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+      <P n="wingNTip" x={0.5} y={-20}>
+        <path d={boss ? 'M-2,2 Q-8,-5 -5,-14 Q-1,-9 5,-4Z' : 'M-1.4,1 Q-5,-4 -3.4,-9 Q0,-6 4,-3Z'} fill={boss ? GOLD : BONE} {...ol2} />
       </P>
     </P>
   );
@@ -34,14 +42,14 @@ function Wing({ side, p, boss }: { side: 'N' | 'F'; p: Pal; boss: boolean }) {
 
 function ForeLeg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
   const far = side === 'F';
-  const c = far ? p.dk : p.md;
+  const c = far ? p.dk : p.c;
   return (
     <P n={`fore${side}U`} x={far ? -11 : -19} y={9}>
-      <rect x={-5} y={-4} width={10} height={16} rx={4.5} fill={c} {...ol} />
+      <Limb w0={13} w1={9} len={11} fill={c} shade={far ? p.dd : p.dk} hi={far ? undefined : p.lt} belly={0.6} first={far} />
       <P n={`fore${side}L`} y={11}>
-        <rect x={-4} y={-3} width={8} height={13} rx={3.5} fill={c} {...ol} />
-        <path d="M4,9 L4,13 L-9,13 L-7,10 L-10,9 L-6,7Z" fill={far ? p.dd : p.dk} {...ol2} />
-        <path d="M-10,13 l-2,0 M-8,10.5 l-2,-1" stroke={BONE} strokeWidth={1.3} strokeLinecap="round" />
+        <Limb w0={9} w1={7.4} len={9} fill={c} shade={far ? p.dd : p.dk} cap={false} />
+        <path d="M4.4,6.4 Q6.4,12.6 4,13.4 H-9 Q-12.4,12.8 -10.4,9.8 Q-6,8.6 -4,5.8 Q0,7.6 4.4,6.4Z" fill={far ? p.dk : p.md} {...ol} />
+        {claws([-9.4, -5, -0.6], 13.6, BONE, 3)}
       </P>
     </P>
   );
@@ -49,103 +57,119 @@ function ForeLeg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
 
 function HindLeg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
   const far = side === 'F';
-  const c = far ? p.dk : p.md;
+  const c = far ? p.dk : p.c;
   return (
     <P n={`hind${side}U`} x={far ? 12 : 8} y={9}>
-      <ellipse cx={0} cy={5} rx={9} ry={12} fill={c} {...ol} />
+      <path d="M-8,-8 Q-12,3 -5,15 Q0,19 5,15 Q13,6 10,-6 Q2,-14 -8,-8Z" fill={c} {...ol} />
+      <path d="M2,-10.4 Q9,-9 10,-6 Q13,6 5,15 Q2,17.4 0,17 Q8,4 2,-10.4Z" fill={far ? p.dd : p.dk} opacity={0.5} />
+      {!far && <path d="M-6.6,-5 Q-9,2 -5.6,9" stroke={p.lt} strokeWidth={1.6} fill="none" strokeLinecap="round" />}
+      {!far && <path d="M-2,-4 q2.6,2.4 5.2,0 M3,1 q2.4,2.2 4.8,0 M-3,4 q2.6,2.4 5.2,0" stroke={p.dk} strokeWidth={1.1} fill="none" strokeLinecap="round" />}
       <P n={`hind${side}L`} y={13}>
-        <rect x={-4.5} y={-3} width={9} height={15} rx={4} fill={c} {...ol} />
-        <path d="M5,10 L5,14 L-12,14 L-10,11 L-13,10 L-8,8Z" fill={far ? p.dd : p.dk} {...ol2} />
-        <path d="M-13,14 l-2,0 M-11,11 l-2,-1" stroke={BONE} strokeWidth={1.3} strokeLinecap="round" />
+        <Limb w0={10} w1={7.6} len={10} fill={c} shade={far ? p.dd : p.dk} cap={false} />
+        <path d="M4.8,7 Q7,13.4 4.6,14.4 H-12 Q-15,13.6 -12.6,10.6 Q-7,9.6 -4.4,6.4 Q0,8.6 4.8,7Z" fill={far ? p.dk : p.md} {...ol} />
+        {claws([-11.6, -7, -2.4], 14.6, BONE, 3.2)}
       </P>
     </P>
   );
 }
 
 export function Drake({ p, boss, ec }: { p: Pal; boss: boolean; ec: string }) {
-  const tailW = [8, 6.5, 5, 3.5];
   return (
     <P n="root">
       <P n="body" y={-37}>
         <Wing side="F" p={p} boss={boss} />
         <ForeLeg side="F" p={p} />
         <HindLeg side="F" p={p} />
-        {/* tail */}
         <P n="tail1" x={22} y={2}>
           <g transform={`scale(${boss ? 0.55 : 0.7})`}>
-          <path d={`M-4,${-tailW[0]} L14,${-tailW[1]} L14,${tailW[1]} L-4,${tailW[0]}Z`} fill={p.c} {...ol} />
-          <P n="tail2" x={13}>
-            <path d={`M-2,${-tailW[1]} L14,${-tailW[2]} L14,${tailW[2]} L-2,${tailW[1]}Z`} fill={p.c} {...ol} />
-            <P n="tail3" x={13}>
-              <path d={`M-2,${-tailW[2]} L13,${-tailW[3]} L13,${tailW[3]} L-2,${tailW[2]}Z`} fill={p.md} {...ol} />
-              <P n="tail4" x={12}>
-                {boss ? (
-                  <path d="M-2,-3.5 L8,-4 L16,-14 L20,0 L16,10 L8,4 L-2,3.5Z" fill={GOLD} {...ol} />
-                ) : (
-                  <path d="M-2,-3.5 L8,-8 L16,0 L8,8 L-2,3.5Z" fill={p.dk} {...ol} />
-                )}
+            <Limb to="right" w0={21} w1={15} len={13} fill={p.c} shade={p.dk} hi={p.lt} />
+            <P n="tail2" x={13}>
+              <path d="M3,-7 L9,-15 L12,-5.6Z" fill={p.dk} {...ol2} />
+              <Limb to="right" w0={15} w1={10.6} len={13} fill={p.c} shade={p.dk} hi={p.lt} />
+              <P n="tail3" x={13}>
+                <path d="M3,-4.6 L9,-11 L11,-3.4Z" fill={p.dk} {...ol2} />
+                <Limb to="right" w0={10.6} w1={6.6} len={12} fill={p.c} shade={p.dk} hi={p.lt} />
+                <P n="tail4" x={12}>
+                  {boss ? (
+                    <><path d="M-2,-3.4 L8,-4 Q12,-14 24,-17 Q18,-8 26,0 Q18,8 24,13 Q12,12 8,4 L-2,3.4Z" fill={GOLD} {...ol} /><path d="M10,-3 Q14,-11 20,-14 M9,0 H22" stroke="#fff3b8" strokeWidth={1.8} fill="none" strokeLinecap="round" /></>
+                  ) : (
+                    <><path d="M-2,-3.2 L6,-3.4 Q8,-11 17,-12 Q14,-6 22,0 Q14,6 17,12 Q8,11 6,3.4 L-2,3.2Z" fill={p.dk} {...ol} /><path d="M8,-3.4 Q10,-8 14,-9.4" stroke={p.lt} strokeWidth={1.6} fill="none" strokeLinecap="round" /></>
+                  )}
+                </P>
               </P>
             </P>
-          </P>
           </g>
         </P>
-        <ellipse cx={0} cy={0} rx={29} ry={16} fill={p.c} {...ol} />
-        <path d="M-24,6 Q-2,17 24,7 Q26,2 22,0 Q0,9 -24,2Z" fill={p.hi} opacity={0.6} />
-        <path d="M-20,9 h8 M-8,11 h8 M4,11 h8 M15,9 h6" stroke={p.lt} strokeWidth={1.2} opacity={0.8} />
-        <path d="M10,-15 Q26,-6 25,6 Q20,13 8,16 Q16,0 10,-15Z" fill={p.dk} opacity={0.4} />
-        <path d="M-22,-9 Q-10,-16 4,-15" stroke={p.hi} strokeWidth={1.8} fill="none" strokeLinecap="round" opacity={0.7} />
-        <path d="M-8,-16 l4,-7 l3,7 M2,-16 l4,-8 l3,8 M12,-14 l4,-7 l2,8" fill={p.dk} stroke={OUT} strokeWidth={0.9} strokeLinejoin="round" />
+        {/* back spikes behind the trunk */}
+        <path d={boss ? 'M-17,-12 L-13,-27 L-7,-14Z M-7,-13 L-1,-29 L4,-14Z M4,-13 L12,-26 L15,-12Z M14,-11 L22,-20 L23,-7Z' : 'M-13,-13 L-9,-23 L-4,-14Z M-4,-14 L1,-24 L6,-14Z M6,-13 L12,-22 L15,-12Z M15,-11 L21,-17 L22,-7Z'} fill={p.dk} {...ol} />
+        <path d="M-29.6,-3 Q-30,-15 -16,-16 Q2,-19 18,-13.4 Q30.6,-9 28.6,4 Q25,14 10,13.6 Q-1,14 -12,17 Q-28,15.4 -29.6,-3Z" fill={p.c} {...ol} />
+        <path d="M14,-14.6 Q30.6,-9 28.6,4 Q25,14 10,13.6 Q21,2 14,-14.6Z" fill={p.dk} opacity={0.45} />
+        <path d="M-29,0 Q-27.6,14.8 -12,16.4 Q-1,13.6 10,13 Q15,12.8 19,11 Q8,6 -3,7.6 Q-17,7 -22,-9 Q-29,-8 -29,0Z" fill={CREAM} />
+        <path d="M-28.6,1.4 Q-24,1.6 -19.6,-1.6 M-27,7.4 Q-21,7 -15.6,3.4 M-22,12.8 Q-15,11.4 -10,6.6 M-12,16 Q-6,13 -3,8 M0,13.6 Q4,11 5,7.8" stroke="#b98f4e" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+        <path d="M-18,-12.4 Q-6,-15.6 6,-14" stroke={p.hi} strokeWidth={2} fill="none" strokeLinecap="round" opacity={0.85} />
+        <path d="M-12,-10 q2.6,2.4 5.2,0 M-6,-6 q2.6,2.4 5.2,0 M-12,-2.4 q2.6,2.4 5.2,0 M1,-8 q2.6,2.4 5.2,0 M-4,1 q2.6,2.4 5.2,0 M18,-6 q2.6,2.4 5.2,0 M20,2 q2.4,2.2 4.8,0" stroke={p.dk} strokeWidth={1.2} fill="none" strokeLinecap="round" opacity={0.8} />
+        <path d="M-29.6,-3 Q-30,-15 -16,-16 Q2,-19 18,-13.4 Q30.6,-9 28.6,4 Q25,14 10,13.6 Q-1,14 -12,17 Q-28,15.4 -29.6,-3Z" fill="none" {...ol} />
         {boss && (
           <>
-            <path d="M-14,-14 l3,-11 l4,11 M18,-12 l4,-9 l2,10" fill={p.dd} stroke={OUT} strokeWidth={1} strokeLinejoin="round" />
-            <path d="M-29,-8 Q-17,-19 -2,-11 L-4,14 Q-18,17 -30,5Z" fill={GOLD} {...ol} />
-            <path d="M-22,-8 L-17,-10 M-25,-1 L-8,-3 M-26,5 L-9,7" stroke={OUT} strokeWidth={0.9} opacity={0.6} />
-            <path d="M-17,-9 L-12,5" stroke="#fff" strokeWidth={1.6} opacity={0.5} strokeLinecap="round" />
-            <circle cx={-15} cy={0} r={3.4} fill="#ff4a2a" stroke={OUT} strokeWidth={0.8} />
-            <circle cx={-16} cy={-1} r={1} fill="#ffd0a0" />
-            {rimStroke('M10,-15 Q26,-6 25,6', p.hi, 1.8)}
+            <path d="M-31,-9 Q-19,-20 -3,-13 Q-1,0 -5,13 Q-19,18 -31,6Z" fill={GOLD} {...ol} />
+            <path d="M-8,-14 Q-3,-13 -3,-12 Q-1,0 -5,13 L-10,14.6 Q-5,1 -8,-14Z" fill="#a8721c" opacity={0.6} />
+            <path d="M-27,-7.6 Q-18,-14 -9,-12" stroke="#fff3b8" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+            <path d="M-30,-1 Q-25,1 -21,0 M-30,4 Q-18,10 -5,8" stroke="#8a5a14" strokeWidth={1.2} fill="none" />
+            <path d="M-16,-7 l5,6 l-5,7 l-5,-7Z" fill="#ff4a2a" {...ol2} /><path d="M-16,-5 l-3,4 l3,1Z" fill="#ffc9b0" />
           </>
         )}
         <ForeLeg side="N" p={p} />
         <Wing side="N" p={p} boss={boss} />
-        {/* neck and head */}
         <P n="neckA" x={-22} y={-5}>
-          <rect x={-7} y={-18} width={14} height={22} rx={6} fill={p.c} {...ol} />
-          <path d="M-6,-1 L-5,-16" stroke={p.lt} strokeWidth={3} strokeLinecap="round" opacity={0.7} />
-          <path d="M6,-6 l5,-3 l-1,7 M5,-14 l5,-4 l-1,7" fill={p.dk} stroke={OUT} strokeWidth={0.8} strokeLinejoin="round" />
+          <path d="M5,-2 L14,-6 L6,-10Z M5,-11 L13,-16 L5,-18Z" fill={p.dk} {...ol2} />
+          <Limb to="up" w0={17} w1={13.4} len={16} fill={p.c} shade={p.dk} />
+          <path d="M-7.8,1 Q-7.6,-8 -6,-16 L-1.6,-16 Q-3,-7 -2.4,2Z" fill={CREAM} />
+          <path d="M-7.4,-3 L-2.6,-2 M-7,-8 L-2.6,-7 M-6.4,-13 L-2,-12" stroke="#b98f4e" strokeWidth={1} strokeLinecap="round" />
           <P n="neckB" y={-16}>
-            <rect x={-6} y={-15} width={12} height={20} rx={5.5} fill={p.c} {...ol} />
-            <path d="M-5,1 L-4,-12" stroke={p.lt} strokeWidth={3} strokeLinecap="round" opacity={0.7} />
-            <path d="M5,-5 l5,-3 l-1,7" fill={p.dk} stroke={OUT} strokeWidth={0.8} strokeLinejoin="round" />
+            <path d="M4.4,-1 L12,-6 L4.4,-9Z" fill={p.dk} {...ol2} />
+            <Limb to="up" w0={13.4} w1={12} len={12} fill={p.c} shade={p.dk} />
+            <path d="M-6.2,1 Q-6.2,-6 -5.6,-12 L-1.4,-12 Q-2.2,-5 -1.8,1Z" fill={CREAM} />
+            <path d="M-5.8,-3 L-2,-2 M-5.6,-8 L-1.8,-7" stroke="#b98f4e" strokeWidth={1} strokeLinecap="round" />
             <P n="head" y={-12}>
-              {boss && <path d="M7,-6 Q16,-34 38,-34 Q27,-24 15,-2Z" fill={p.dd} {...ol} />}
-              {boss && <path d="M-2,-12 Q-6,-30 -18,-33 Q-12,-22 -8,-10Z" fill={p.dd} {...ol} />}
-              <path d="M5,-9 Q16,-22 29,-18 Q18,-13 11,-2Z" fill={BONE} {...ol} />
-              <path d="M9,3 Q12,-9 0,-12 Q-12,-13 -26,-4 Q-31,0 -27,4 L-6,7Z" fill={p.c} {...ol} />
-              <path d="M0,-12 Q12,-9 9,3 L2,5 Q6,-4 0,-12Z" fill={p.dk} opacity={0.4} />
-              <path d="M-10,-9 L-2,-6" stroke={OUT} strokeWidth={2.2} strokeLinecap="round" />
-              <path d="M-8,-12 Q-2,-14 3,-12" stroke={p.hi} strokeWidth={1.4} fill="none" strokeLinecap="round" opacity={0.8} />
+              <g transform={boss ? 'translate(-1 1) scale(1.2)' : undefined}>
+                <path d="M-6,-13 Q1,-23 12,-23 Q19,-23 23,-30 Q24,-19 14,-17 Q5,-16 1,-9Z" fill={shade(BONE, -0.28)} {...ol} />
+                <path d="M0,-12 Q8,-20 19,-18.4 Q27,-18 32,-25 Q32,-12.6 21,-11.6 Q11,-11 7,-4Z" fill={BONE} {...ol} />
+                <path d="M3.4,-8.4 Q11,-14 21,-13.4 Q28,-14 31,-19 Q30,-12.6 21,-11.6 Q11,-11 7,-4Z" fill="#b59a6a" opacity={0.55} />
+                <path d="M6.6,-16 l3.4,5 M12.4,-18.4 l2.2,6.2 M18.4,-18.4 l0.4,6" stroke="#9c8050" strokeWidth={1.2} strokeLinecap="round" />
+                {boss && <path d="M9.6,-18 L13.4,-18.8 L15.6,-11.8 L12,-10.8Z" fill={GOLD} {...ol2} />}
+              </g>
+              <path d="M9,1 Q17,-2 22,2 Q17,5 8,5Z" fill={BONE} {...ol2} />
+              <path d="M6,-1 L19,-4 L12,2 L18,6.6 L7,8Z" fill={p.dk} {...ol} />
+              {/* inside of the mouth, then the skull over it */}
+              <path d="M6,0 L-26,0 L-24,5 L4,9Z" fill="#6a1522" />
+              <path d="M9,5 Q14,-7 5,-12 Q-3,-16 -10,-11.6 Q-16,-8.6 -22,-8.8 Q-30,-8 -31,-3 Q-31.6,1.6 -28,3.4 Q-18,2 -9,5.4 Q0,8 9,5Z" fill={p.c} {...ol} />
+              <path d="M5,-12 Q14,-7 9,5 Q3,7 -2,6 Q7,-2 5,-12Z" fill={p.dk} opacity={0.45} />
+              <path d="M-29.4,-3.6 Q-27,-6.6 -21,-6.8 Q-16,-7 -12,-9" stroke={p.hi} strokeWidth={1.7} fill="none" strokeLinecap="round" opacity={0.9} />
+              {boss && <path d="M-25,-8.4 Q-25,-14 -29,-17 Q-20,-17 -18.6,-8.8Z" fill={BONE} {...ol2} />}
+              <path d="M1,-6 q2.4,1.8 4.6,0 M2,-1.6 q2.2,1.8 4.4,0" stroke={p.dk} strokeWidth={1.1} fill="none" strokeLinecap="round" />
+              <path d="M-27.6,-3.4 q1.6,-1.8 3.2,-0.4" stroke={OUT} strokeWidth={1.7} fill="none" strokeLinecap="round" />
+              <path d="M-27.6,3.2 l1,5 l2.6,-5 M-20.6,2.8 l1.2,3.6 l2,-3.2 M-14.6,3.8 l1.2,3.4 l2,-2.8" fill="#fff" {...ol2} />
               <Faces
                 normal={
                   <>
-                    <ellipse cx={-6} cy={-4.4} rx={3} ry={3.4} fill={ec} {...ol2} />
-                    <ellipse cx={-6.5} cy={-4.4} rx={0.9} ry={2.6} fill={OUT} />
+                    <path d="M-12,-4.6 Q-6,-9.6 0.4,-5.4 Q-3,0 -8.6,-1.2 Q-11,-2 -12,-4.6Z" fill={ec} {...ol2} />
+                    <path d="M-6.6,-7.4 Q-4.4,-4 -6.2,-1.2 Q-8.4,-4 -6.6,-7.4Z" fill={OUT} /><circle cx={-8.6} cy={-4.8} r={0.9} fill="#fff" />
+                    <path d="M-14,-6.4 Q-8,-12 3,-9.4" stroke={OUT} strokeWidth={2.8} fill="none" strokeLinecap="round" />
                   </>
                 }
                 hurt={
                   <>
-                    <path d="M-11,-11 L-2,-8" stroke={OUT} strokeWidth={2.2} strokeLinecap="round" />
-                    <ellipse cx={-6} cy={-4.4} rx={3.2} ry={3.5} fill="#fff" {...ol2} />
-                    {hurtEyes(-6, -4.4, -6, -4.4, 2, 1.3)}
+                    <path d="M-12.4,-9.4 L-1,-11.6" stroke={OUT} strokeWidth={2.6} strokeLinecap="round" />
+                    <ellipse cx={-6} cy={-4.6} rx={4} ry={3.8} fill="#fff" {...ol2} />
+                    {hurtEyes(-6, -4.6, -6, -4.6, 2.2, 1.5)}
                   </>
                 }
               />
-              <circle cx={-25} cy={-1.5} r={1.4} fill={OUT} />
-              <path d="M-24,4 l2,3.6 l2,-3.6 l2,3.6 l2,-3.6 l2,3.6" fill={BONE} stroke={OUT} strokeWidth={0.7} strokeLinejoin="round" />
               <P n="jaw" x={5} y={4}>
-                <path d="M4,-1 L-22,-1 Q-27,2 -22,6 L-3,9 Q5,6 4,-1Z" fill={p.md} {...ol} />
-                <path d="M-20,-1 l2,-3.4 l2,3.4 l2,-3.4 l2,3.4 l2,-3.4 l2,3.4" fill={BONE} stroke={OUT} strokeWidth={0.7} strokeLinejoin="round" />
-                <path d="M-18,3 Q-10,6 -2,5" stroke="#ff7a3a" strokeWidth={2} fill="none" strokeLinecap="round" />
+                <path d="M3,-2 Q-10,-2.4 -22,-0.6 Q-12,3 3,3Z" fill="#e2566a" />
+                <path d="M-25,0.4 l2.6,-4 l1.6,4 M-18,1 l1.8,-3 l1.6,3" fill="#fff" {...ol2} />
+                <path d="M4,0 Q-6,4 -14,1.4 Q-21,0 -26.6,0.2 Q-29,3 -24.6,5.4 Q-15,9.6 -4,9.4 Q5.6,8 4,0Z" fill={p.c} {...ol} />
+                <path d="M-24,4.6 Q-14,8.6 -4,8.4 Q0,8 2,6 Q-10,7 -24,4.6Z" fill={CREAM} />
               </P>
             </P>
           </P>
@@ -155,7 +179,6 @@ export function Drake({ p, boss, ec }: { p: Pal; boss: boolean; ec: string }) {
     </P>
   );
 }
-
 export const DRAKE_REST = {
   rot: { body: 12, neckA: -20, neckB: -8, head: -6, jaw: -8, wingN: -4, wingNTip: -2, wingF: -10, wingFTip: -6, foreNU: -8, foreNL: 12, foreFU: 6, foreFL: 8, hindNU: -22, hindNL: 24, hindFU: -10, hindFL: 14, tail1: 22, tail2: 14, tail3: 4, tail4: -16 },
 };

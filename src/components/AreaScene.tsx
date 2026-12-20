@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
-import { monstersOf, type Family } from '../data/monsters';
+import { monstersOf } from '../data/monsters';
 import { type Completed, isQuestDone, islandState } from '../lib/game';
 import type { Island } from '../types';
-import { D, EDGE, GROUND, GroundTile, LANDMARK_HEIGHT, LandmarkBody, landmarkOf, rng, shade } from './Overworld';
+import { D, GROUND, LANDMARK_HEIGHT, landmarkOf, rng, shade } from './Overworld';
+import { GroundTile, LandmarkBody } from './Landmarks';
+import { Monster } from './MapMonsters';
+import { BrokenLandmark, BrokenPlot, DamageDefs, Fires, Plume, Rubble, Scorch, SealedSmoke, smokeFrom, Thorns, Veins } from './AreaDamage';
 
 /** Half-width of the plot of land each area stands on. */
 export const PLOT = 120;
@@ -19,6 +22,7 @@ const mix = (t: number) => ID.map((v, i) => (v * (1 - t) + ASH[i] * t).toFixed(3
 export function SceneDefs() {
   return (
     <>
+      <DamageDefs />
       <filter id="corrupt-3">
         <feColorMatrix type="matrix" values={mix(1)} />
       </filter>
@@ -29,10 +33,7 @@ export function SceneDefs() {
         <feColorMatrix type="matrix" values={mix(0.36)} />
       </filter>
       <filter id="sealed">
-        <feColorMatrix type="matrix" values="0.1 0.12 0.04 0 0.02  0.08 0.1 0.04 0 0.015  0.08 0.09 0.05 0 0.02  0 0 0 1 0" />
-      </filter>
-      <filter id="fog" x="-50%" y="-50%" width="200%" height="200%">
-        <feGaussianBlur stdDeviation="7" />
+        <feColorMatrix type="matrix" values="0.15 0.19 0.06 0 0.025  0.1 0.13 0.05 0 0.015  0.1 0.12 0.06 0 0.018  0 0 0 1 0" />
       </filter>
       <radialGradient id="blight-grad">
         <stop offset="0" stopColor="#3b3230" stopOpacity="0.92" />
@@ -53,224 +54,6 @@ export function SceneDefs() {
 }
 
 export const EYE = '#ff4a2a';
-
-const BOSS_EYE = '#ffcf3a';
-const glint = (x: number, y: number, r = 0.8) => <circle cx={x} cy={y} r={r} fill="#fff" opacity="0.9" />;
-const eye = (x: number, y: number, r: number, c: string) => <circle cx={x} cy={y} r={r} fill={c} />;
-/** both eyes: base circles + one merged halo path and one merged glint path (detail) */
-const eyes = (x1: number, y1: number, x2: number, y2: number, r: number, c: string) => (
-  <g>
-    {eye(x1, y1, r, c)}
-    {eye(x2, y2, r, c)}
-    <D>
-      <path d={`M${x1},${y1} h.1 M${x2},${y2} h.1`} stroke={c} strokeWidth={r * 4.4} strokeLinecap="round" opacity="0.15" />
-      <path d={`M${x1 - r * 0.35},${y1 - r * 0.35} h.1 M${x2 - r * 0.35},${y2 - r * 0.35} h.1`} stroke="#fff" strokeWidth={r * 0.8} strokeLinecap="round" />
-    </D>
-  </g>
-);
-
-const TOP: Record<Family, number> = { slime: -16, specter: -31, golem: -33, hydra: -31, mimic: -31, drake: -32, imp: -32, wraith: -34 };
-
-function body(family: Family, c: string, ec: string): ReactNode {
-  const light = shade(c, 0.3);
-  const dark = shade(c, -0.4);
-  switch (family) {
-    case 'slime':
-      return (
-        <>
-          <ellipse cx="-12" cy="-1" rx="4" ry="1.6" fill={c} opacity="0.7" />
-          <path d="M-11,0 Q-12,-15 0,-16 Q12,-15 11,0 Z" fill={c} />
-          <path d="M0,-16 Q12,-15 11,0 L0,0 Z" fill={dark} opacity="0.35" />
-          <path d="M-6,-11 Q-2,-14 3,-13" stroke={light} strokeWidth="2" fill="none" strokeLinecap="round" />
-          <D>
-            <path d="M-11,0 Q-12,-6 -10,-9 L-9,0Z" fill={light} opacity="0.35" />
-            <path d="M-11,-0.5 Q0,2 11,-0.5" stroke={dark} strokeWidth="1.4" fill="none" opacity="0.5" />
-            <circle cx="6" cy="-12" r="1.6" fill={light} opacity="0.7" />
-            <circle cx="-8" cy="-4" r="1.2" fill={light} opacity="0.6" />
-            <path d="M-2,-3 Q0,-1.4 2,-3" stroke={dark} strokeWidth="1.1" fill="none" />
-          </D>
-          {eyes(-4, -7, 4, -7, 2.2, ec)}
-        </>
-      );
-    case 'specter':
-      return (
-        <g className="m-float">
-          <path d="M-10,-6 Q-11,-30 0,-31 Q11,-30 10,-6 L7,-9 L4,-5 L1,-9 L-2,-5 L-5,-9 L-8,-5 Z" fill={light} opacity="0.88" />
-          <D>
-            <path d="M0,-31 Q11,-30 10,-6 L7,-9 L4,-5 L1,-9 Z" fill={c} opacity="0.35" />
-            <path d="M-8,-24 Q-9,-16 -7,-10" stroke="#fff" strokeWidth="1.4" fill="none" opacity="0.55" strokeLinecap="round" />
-            <path d="M-10,-16 q-5,2 -6,7 M10,-16 q5,2 6,7" stroke={light} strokeWidth="2.4" strokeLinecap="round" fill="none" opacity="0.8" />
-            <circle cx="14" cy="-24" r="1.4" fill={light} opacity="0.6" />
-            <circle cx="-13" cy="-28" r="1" fill={light} opacity="0.5" />
-          </D>
-          <ellipse cx="-4" cy="-20" rx="1.9" ry="2.8" fill={ec} />
-          <ellipse cx="4" cy="-20" rx="1.9" ry="2.8" fill={ec} />
-          
-          <ellipse cx="0" cy="-13" rx="2.2" ry="3" fill={dark} />
-        </g>
-      );
-    case 'golem':
-      return (
-        <>
-          <ellipse cx="-14" cy="0" rx="4" ry="1.6" fill="#7a7468" />
-          <rect x="-9" y="-8" width="7" height="8" fill={dark} />
-          <rect x="2" y="-8" width="7" height="8" fill={dark} />
-          <rect x="-11" y="-25" width="22" height="18" rx="3" fill={c} />
-          <rect x="0" y="-25" width="11" height="18" rx="3" fill={dark} opacity="0.4" />
-          <rect x="-17" y="-23" width="6" height="15" rx="2" fill={dark} />
-          <rect x="11" y="-23" width="6" height="15" rx="2" fill={dark} />
-          <rect x="-7" y="-33" width="14" height="10" rx="2" fill={light} />
-          <rect x="-4.5" y="-30" width="3" height="2.4" fill={ec} />
-          <rect x="1.5" y="-30" width="3" height="2.4" fill={ec} />
-          <path d="M-5,-21 L-1,-17 L-3,-13" stroke={ec} strokeWidth="1.3" fill="none" />
-          <D>
-            <path d="M-11,-18 H11 M-11,-12 H11 M-4,-25 V-18 M4,-18 V-12" stroke={dark} strokeWidth="0.9" opacity="0.55" fill="none" />
-            <path d="M-11,-25 H11 M-7,-33 H7" stroke="rgba(255,255,255,0.4)" strokeWidth="1.1" />
-            <rect x="-17" y="-23" width="6" height="3" rx="1" fill={light} opacity="0.55" />
-            <ellipse cx="-5" cy="-24.5" rx="4.5" ry="1.8" fill="#5f9a4a" />
-            <circle cx="-8.5" cy="-21" r="0.9" fill={light} /><circle cx="8.5" cy="-21" r="0.9" fill={light} />
-            <circle cx="-3" cy="-29" r="3.6" fill={ec} opacity="0.15" /><circle cx="3" cy="-29" r="3.6" fill={ec} opacity="0.15" />
-          </D>
-        </>
-      );
-    case 'hydra':
-      return (
-        <>
-          <path d="M10,-4 Q20,-2 22,-9" stroke={c} strokeWidth="3" fill="none" strokeLinecap="round" />
-          <ellipse cx="0" cy="-6" rx="13" ry="7" fill={c} />
-          <path d="M-6,-10 Q-12,-16 -12,-26 M0,-11 Q0,-20 0,-30 M6,-10 Q12,-16 12,-26" stroke={c} strokeWidth="4.5" fill="none" strokeLinecap="round" />
-          {[[-13, -27], [0, -31], [13, -27]].map(([x, y]) => (
-            <g key={x}>
-              <ellipse cx={x} cy={y} rx="5" ry="3.8" fill={dark} />
-              <circle cx={x + (x < 0 ? -1.5 : 1.5)} cy={y - 1} r="1.2" fill={ec} />
-              <D>
-                <path d={`M${x - 3},${y + 2.6} l1,2 l1,-2 l1,2 l1,-2 l1,2`} stroke="#f4eee0" strokeWidth="0.9" fill="none" />
-                {glint(x + (x < 0 ? -1.8 : 1.2), y - 1.6, 0.5)}
-              </D>
-            </g>
-          ))}
-          <D>
-            <ellipse cx="0" cy="-3" rx="9" ry="3.4" fill={shade(c, 0.45)} opacity="0.55" />
-            <path d="M-12,-8 q2,-2 4,0 M6,-8 q2,-2 4,0 M-4,-12 q2,-2 4,0" stroke={dark} strokeWidth="1" fill="none" opacity="0.6" />
-            <path d="M-7,-16 v-3 M-1,-20 v-3 M1,-20 v-3 M7,-16 v-3" stroke={dark} strokeWidth="1" opacity="0.5" />
-            <path d="M-7,-9 Q0,-5 8,-9" stroke="rgba(255,255,255,0.35)" strokeWidth="1.2" fill="none" />
-          </D>
-        </>
-      );
-    case 'mimic':
-      return (
-        <>
-          <rect x="-12" y="-14" width="24" height="14" rx="2" fill="#7a4a26" />
-          <rect x="-12" y="-14" width="24" height="3" fill={c} />
-          <path d="M-12,-17 Q0,-31 12,-17 Z" fill="#8f5a2e" />
-          <path d="M-12,-17 L12,-17" stroke={c} strokeWidth="2.5" />
-          <path d="M-10,-14 L-7,-10 L-4,-14 L-1,-10 L2,-14 L5,-10 L8,-14" fill="#f4eee0" />
-          <path d="M-9,-16 L-6,-19 L-3,-16 L0,-19 L3,-16 L6,-19 L9,-16" fill="#f4eee0" />
-          <path d="M-2,-12 Q4,-6 9,-8" stroke="#d9465a" strokeWidth="3" fill="none" strokeLinecap="round" />
-          {eyes(-5, -23, 5, -23, 1.8, ec)}
-          <D>
-            <path d="M-12,-5 H12 M-12,-14 V0 M12,-14 V0" stroke={c} strokeWidth="1.6" opacity="0.9" />
-            <path d="M-8,-27 Q0,-31 8,-27" stroke="rgba(255,255,255,0.35)" strokeWidth="1.3" fill="none" />
-            <path d="M-12,-17 Q-6,-26 -3,-29 M12,-17 Q6,-26 3,-29" stroke={c} strokeWidth="2" fill="none" />
-            <rect x="-2" y="-9" width="4" height="4" rx="1" fill="#ffd34d" stroke={EDGE} strokeWidth="0.5" />
-            <path d="M-12,0 l-3,3 M12,0 l3,3" stroke="#7a4a26" strokeWidth="2.4" strokeLinecap="round" />
-            <circle cx="-9" cy="-9" r="0.9" fill={c} /><circle cx="9" cy="-9" r="0.9" fill={c} />
-          </D>
-        </>
-      );
-    case 'drake':
-      return (
-        <>
-          <path d="M-8,-6 Q-18,-4 -20,-12" stroke={c} strokeWidth="4" fill="none" strokeLinecap="round" />
-          <polygon points="-4,-12 -16,-30 4,-16" fill={dark} />
-          <rect x="-6" y="-5" width="4" height="5" fill={dark} />
-          <rect x="3" y="-5" width="4" height="5" fill={dark} />
-          <ellipse cx="0" cy="-8" rx="10" ry="6" fill={c} />
-          <path d="M5,-11 Q8,-18 10,-20" stroke={c} strokeWidth="5" fill="none" strokeLinecap="round" />
-          <ellipse cx="12" cy="-21" rx="6" ry="4.2" fill={c} />
-          <polygon points="9,-24 7,-31 12,-25" fill={light} />
-          {eye(13, -22, 1.4, ec)}
-          <polygon points="4,-12 10,-32 14,-14" fill={dark} opacity="0.85" />
-          <D>
-            <path d="M-4,-12 L-12,-24 M0,-13 L-8,-22 M4,-12 L10,-32 M8,-13 L12,-26" stroke={light} strokeWidth="0.9" opacity="0.5" fill="none" />
-            <path d="M-20,-12 l-3,-3 l1,5Z" fill={light} />
-            <path d="M-6,-5 Q0,-2 7,-5" stroke={shade(c, 0.5)} strokeWidth="2.4" fill="none" opacity="0.7" strokeLinecap="round" />
-            <path d="M-4,-9 h.1 M0,-10 h.1 M4,-9 h.1" stroke={dark} strokeWidth="1.8" strokeLinecap="round" opacity="0.5" />
-            <path d="M17,-21 h4" stroke="#bdb5a6" strokeWidth="2" strokeLinecap="round" opacity="0.6" className="smoke" />
-            <path d="M-6,0 l-1.4,2.4 M-4,0 l0,2.6 M3,0 l-1,2.4 M6,0 l0,2.6" stroke="#f4eee0" strokeWidth="1" />
-            <path d="M8,-24 l-1,-4" stroke={shade(c, 0.5)} strokeWidth="1.2" />
-          </D>
-        </>
-      );
-    case 'imp':
-      return (
-        <>
-          <path d="M-5,-4 Q-14,-2 -12,-12" stroke={c} strokeWidth="2" fill="none" strokeLinecap="round" />
-          <line x1="9" y1="0" x2="12" y2="-28" stroke="#3a2a20" strokeWidth="2" />
-          <path d="M8,-28 L9,-32 M12,-28 L12,-33 M16,-28 L15,-32 M8,-28 L16,-28" stroke="#3a2a20" strokeWidth="1.6" strokeLinecap="round" />
-          <D>
-            <path d="M-6,-10 L-16,-20 L-11,-8Z M6,-10 L12,-17 L10,-6Z" fill={dark} opacity="0.85" />
-            <polygon points="-12,-12 -16,-9 -13,-14" fill={light} />
-          </D>
-          <ellipse cx="0" cy="-8" rx="7" ry="8" fill={c} />
-          <circle cx="0" cy="-20" r="6" fill={c} />
-          <polygon points="-5,-23 -8,-31 -2,-25" fill={light} />
-          <polygon points="5,-23 8,-31 2,-25" fill={light} />
-          {eyes(-2.2, -20, 2.2, -20, 1.4, ec)}
-          <path d="M-2,-16 Q0,-14 2,-16" stroke={dark} strokeWidth="1" fill="none" />
-          <D>
-            <ellipse cx="0" cy="-6" rx="3.6" ry="4.6" fill={light} opacity="0.55" />
-            <path d="M-1.6,-15.4 v1.6 M1.6,-15.4 v1.6" stroke="#f4eee0" strokeWidth="1" />
-            <path d="M-6,-10 Q-6,-4 -5,0 M7,-3 l3,0" stroke={dark} strokeWidth="1.1" fill="none" opacity="0.5" />
-            <path d="M-4,-5 l-1.4,5 M4,-5 l1.4,5" stroke={dark} strokeWidth="2.4" strokeLinecap="round" />
-            <path d="M-13,-12 l-2,-3 l4,0Z" fill="#3a2a20" />
-            <path d="M-3,-25 Q0,-27 3,-25" stroke="rgba(255,255,255,0.35)" strokeWidth="1" fill="none" />
-          </D>
-        </>
-      );
-    case 'wraith':
-      return (
-        <g className="m-float">
-          <path d="M-11,-2 L-8,-20 Q0,-34 8,-20 L11,-2 L7,-6 L3,-2 L-1,-6 L-5,-2 L-8,-6 Z" fill={dark} />
-          <path d="M0,-34 Q8,-30 8,-20 L11,-2 L7,-6 L3,-2 Z" fill="#000" opacity="0.2" />
-          <ellipse cx="0" cy="-21" rx="5" ry="6" fill="#0e0a0c" />
-          {eyes(-2, -22, 2, -22, 1.4, ec)}
-          <path d="M-9,-14 L-15,-8 M9,-14 L15,-9" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
-          <D>
-            <path d="M-8,-20 Q0,-34 8,-20" stroke="rgba(255,255,255,0.28)" strokeWidth="1.3" fill="none" />
-            <path d="M-4,-12 V-4 M2,-12 V-5 M7,-14 L8,-6" stroke="#000" strokeWidth="1" opacity="0.35" />
-            <rect x="-17" y="-9" width="2" height="5" fill="#3a2a20" />
-            <circle cx="-16" cy="-11" r="3" fill="#ff9b3d" className="flicker" />
-            <circle cx="-16" cy="-11" r="6.5" fill="#ff9b3d" opacity="0.2" className="flicker" />
-            <circle cx="12" cy="-26" r="1" fill={shade(dark, 0.5)} /><circle cx="-12" cy="-28" r="0.8" fill={shade(dark, 0.5)} />
-          </D>
-        </g>
-      );
-  }
-}
-
-export function Monster({ family, c, boss = false, name, x, y, delay = 0 }: { family: Family; c: string; boss?: boolean; name: string; x: number; y: number; delay?: number }) {
-  const s = boss ? 1.85 : 1;
-  return (
-    <g transform={`translate(${x},${y})`} className={`monster ${boss ? 'monster-boss' : ''}`}>
-      <title>{boss ? `${name} (boss)` : name}</title>
-      {boss && <ellipse cx="0" cy="1" rx="26" ry="9" fill="none" stroke="#ff4a2a" strokeWidth="2" className="boss-ring" />}
-      <ellipse cx="0" cy="1" rx={11 * s} ry={3.6 * s} fill="rgba(0,0,0,0.3)" />
-      <D><ellipse cx="0" cy="1" rx={6.5 * s} ry={2.2 * s} fill="rgba(0,0,0,0.25)" /></D>
-      <g transform={`scale(${s})`}>
-        <g className="m-body" style={{ animationDelay: `${delay}s` }}>
-          {body(family, c, boss ? BOSS_EYE : EYE)}
-          {boss && (
-            <D>
-              <path d={`M-6,${TOP[family] + 1} l-1.5,-5 l3,2.6 l2.5,-4.4 l2.5,4.4 l3,-2.6 l-1.5,5Z`} fill="#ffd34d" stroke={EDGE} strokeWidth="0.6" />
-              <circle cx="0" cy={TOP[family] - 4.6} r="0.9" fill="#ff4a2a" />
-            </D>
-          )}
-        </g>
-      </g>
-    </g>
-  );
-}
 
 export function Villager({ x, y, shirt, skin, hair, delay }: { x: number; y: number; shirt: string; skin: string; hair: string; delay: number }) {
   return (
@@ -405,37 +188,50 @@ export function AreaScene({ island, completed, purifying = false }: { island: Is
   const H = LANDMARK_HEIGHT[kind];
   const sealed = level === 4;
   const filter = level ? `url(#${sealed ? 'sealed' : `corrupt-${level}`})` : undefined;
+  /** how broken the buildings are: sealed areas are as ruined as it gets */
+  const ruin = Math.min(level, 3) as 0 | 1 | 2 | 3;
   const mons = monstersOf(island.id);
   const monsters: { y: number; node: ReactNode }[] = [];
   if (!sealed) {
-    const mc = shade(island.color, -0.2);
     let slot = 0;
     island.quests.forEach((q, i) => {
       const alive = !isQuestDone(completed, island.id, q.id);
       if (q.boss) {
-        if (alive) monsters.push({ y: BOSS_SLOT[1], node: <Monster key={q.id} family={mons.boss.family} c={shade(island.color, -0.5)} boss name={mons.boss.name} x={BOSS_SLOT[0]} y={BOSS_SLOT[1]} /> });
+        if (alive) monsters.push({ y: BOSS_SLOT[1], node: <Monster key={q.id} family={mons.boss.family} c={island.color} boss name={mons.boss.name} x={BOSS_SLOT[0]} y={BOSS_SLOT[1]} /> });
         return;
       }
       const [x, y] = SLOTS[slot++ % SLOTS.length];
-      if (alive) monsters.push({ y, node: <Monster key={q.id} family={mons.minion.family} c={mc} name={mons.minion.name} x={x} y={y} delay={i * 0.23} /> });
+      if (alive) monsters.push({ y, node: <Monster key={q.id} family={mons.minion.family} c={island.color} name={mons.minion.name} x={x} y={y} delay={i * 0.23} /> });
     });
   }
-  const layers = [...monsters, { y: 0, node: <g key="landmark" filter={filter}><LandmarkBody kind={kind} c={island.color} /></g> }].sort((a, b) => a.y - b.y);
+  const layers = [...monsters, { y: 0, node: <g key="landmark" filter={filter}>{ruin ? <BrokenLandmark kind={kind} lv={ruin}><LandmarkBody kind={kind} c={island.color} /></BrokenLandmark> : <LandmarkBody kind={kind} c={island.color} />}</g> }].sort((a, b) => a.y - b.y);
   return (
     <g className={`scene scene-l${level} ${purifying ? 'scene-purifying' : ''}`}>
       {level > 0 && level < 4 && <ellipse cx="0" cy="-10" rx={PLOT * 0.9} ry={PLOT * 0.4} fill="url(#ember-grad)" opacity={level / 3} aria-hidden />}
+      {sealed && <SealedSmoke H={H} />}
       <g filter={filter}>
-        <GroundTile a={PLOT} grass={GROUND[island.region]} level={level} />
+        {ruin ? (
+          <BrokenPlot lv={ruin}>
+            <GroundTile a={PLOT} grass={GROUND[island.region]} level={level} />
+            <Scorch kind={kind} lv={ruin} />
+          </BrokenPlot>
+        ) : (
+          <GroundTile a={PLOT} grass={GROUND[island.region]} />
+        )}
       </g>
+      {sealed && <Veins />}
       {level > 0 && level < 4 && <Cracks seed={`cracks-${island.id}`} opacity={0.35 + level * 0.22} />}
       {level === 0 && <Flowers seed={`flowers-${island.id}`} />}
       {layers.map((l) => l.node)}
+      {ruin !== 0 && (
+        <g filter={filter}>
+          <Rubble kind={kind} lv={ruin} seed={island.id} />
+        </g>
+      )}
+      {ruin !== 0 && ruin > 1 && <Fires kind={kind} lv={ruin} />}
       {level > 0 && level < 4 && (
         <>
-          <g className="smoke-plume" aria-hidden>
-            <circle cx="10" cy={-H * 0.8} r="9" fill="#2f2827" opacity="0.6" className="smoke" />
-            <circle cx="18" cy={-H * 0.8 - 18} r="12" fill="#2f2827" opacity="0.45" className="smoke s2" />
-          </g>
+          <Plume x={smokeFrom(kind, ruin as 1)[0]} y={smokeFrom(kind, ruin as 1)[1]} lv={level} />
           <StormCloud y={-H - 66} strength={0.35 + level * 0.2} lightning={level >= 2} />
         </>
       )}
@@ -450,12 +246,10 @@ export function AreaScene({ island, completed, purifying = false }: { island: Is
       )}
       {sealed && (
         <g aria-hidden>
-          <g filter="url(#fog)" opacity="0.85">
-            <ellipse cx="-50" cy="-30" rx="70" ry="30" fill="#1b1618" />
-            <ellipse cx="40" cy="-56" rx="70" ry="34" fill="#221c1d" />
-            <ellipse cx="0" cy="-6" rx="110" ry="36" fill="#171314" />
-            <ellipse cx="10" cy={-H * 0.7} rx="60" ry="30" fill="#1b1618" />
-          </g>
+          <Thorns />
+          <Plume x={-30} y={-30} lv={3} big still />
+          <Plume x={smokeFrom(kind, 3)[0]} y={smokeFrom(kind, 3)[1]} lv={3} big still />
+          <SealedSmoke H={H} front />
           {[[-70, -20, 0], [64, -8, 1.3], [-16, 22, 2.1]].map(([x, y, d]) => (
             <g key={x} className="red-eyes" style={{ animationDelay: `${d}s` }}>
               <circle cx={x - 3} cy={y} r="2" fill={EYE} />
@@ -469,7 +263,7 @@ export function AreaScene({ island, completed, purifying = false }: { island: Is
         <g aria-hidden>
           <g filter="url(#corrupt-3)" className="purify-fade">
             <GroundTile a={PLOT} grass={GROUND[island.region]} />
-            <LandmarkBody kind={kind} c={island.color} />
+            <BrokenLandmark kind={kind} lv={1}><LandmarkBody kind={kind} c={island.color} /></BrokenLandmark>
           </g>
           <ellipse cx="0" cy={-H * 0.4} rx="40" ry="40" fill="url(#purify-grad)" className="purify-burst" />
           <ellipse cx="0" cy="-10" rx={PLOT} ry={PLOT / 2} fill="none" stroke="#fff3b0" strokeWidth="4" className="purify-ring" />

@@ -8,10 +8,11 @@ import { useTextSpeed } from '../lib/useTextSpeed';
 import { sfx } from '../lib/sound';
 import { useStore } from '../store';
 import type { Island, ProjectCheckpoint, Quest } from '../types';
-import { BattleBackdrop, Bar, GoldCoinIcon } from './art';
-import { shade } from './art/util';
-import { Monster } from './AreaScene';
-import { Hero } from './Overworld';
+import { Bar, GoldCoinIcon } from './art';
+import { Backdrop } from './battle/Backdrop';
+import { BattleHero } from './battle/models/BattleHero';
+import { BattleMonster } from './battle/models/BattleMonster';
+import { landmarkOf } from './Overworld';
 
 export default function ProjectChecker({
   island,
@@ -169,13 +170,13 @@ export default function ProjectChecker({
 
       {(busy || report) && (
         <div className="jr-battle-stage battle-stage boss-stage" aria-hidden="true">
-          <BattleBackdrop kind="lair" />
+          <Backdrop place={landmarkOf(island)} boss />
           <svg className="battle-svg" viewBox="0 0 300 150" preserveAspectRatio="xMidYMax meet">
-            <g transform="translate(205 130) scale(1.7)">
-              <Monster family={boss.family} c={shade(island.color, -0.5)} boss name={boss.name} x={0} y={0} />
+            <g transform="translate(236 138)">
+              <BattleMonster family={boss.family} color={island.color} boss />
             </g>
-            <g transform="translate(70 132) scale(1.6)">
-              <Hero x={0} y={0} />
+            <g transform="translate(62 130)">
+              <BattleHero />
             </g>
           </svg>
         </div>

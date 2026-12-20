@@ -6,8 +6,6 @@ export * from './Chest';
 export * from './SaveCrystal';
 export * from './Campfire';
 export * from './InnSign';
-export * from './TownLandmark';
-export * from './DungeonLandmark';
 export * from './BattleFx';
 export * from './HintCard';
 export * from './HeroDefeated';

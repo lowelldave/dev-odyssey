@@ -47,7 +47,7 @@ export function staticOutcome(stage: HTMLElement | null, numbers: HTMLElement | 
     case 'heroCrit': {
       const amount = o.amount ?? (id === 'heroCrit' ? 20 : 10);
       land('monster', o.monsterTo ?? Math.max(0, bars.value('monster') - amount));
-      battleSfx('cut', { dir: 'down', weight: id === 'heroCrit' ? 'heavy' : 'light' });
+      battleSfx('hit', { dir: 'down', weight: id === 'heroCrit' ? 'heavy' : 'light' });
       num(String(amount), MON_NUM, id === 'heroCrit' ? 'crit' : 'hit', id === 'heroCrit' ? 'CRITICAL' : undefined);
       break;
     }
@@ -80,6 +80,7 @@ export function staticOutcome(stage: HTMLElement | null, numbers: HTMLElement | 
     }
     case 'finish':
       land('monster', o.monsterTo ?? 0);
+      battleSfx('hit', { weight: 'final' });
       battleSfx('finish');
       num(String(o.amount ?? 10), MON_NUM, 'crit');
       break;

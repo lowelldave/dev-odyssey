@@ -1,37 +1,55 @@
 /**
- * Golem (Merge Conflict family). Faces LEFT. Stone body with a glowing "<< >>" chest rune. Minion about 86 tall.
- * Boss adds a spiked stone crown with a gold band, iron shoulder pauldrons and magma cracks.
+ * Golem (Merge Conflict family). Faces LEFT. Living boulders with moss on top and a glowing "<< >>" carved in the chest. Minion about 86 tall.
+ * Boss adds a crown of stone with a gold band, iron shoulder guards and magma cracks.
  * Tree: root > legNU > footN ; legFU > footF ; torso > head ; armNU > armNL > fistN ; armFU > armFL > fistF
  * Hanging parts: positive angle swings FORWARD (left). The head leans forward with a negative angle.
  */
-import { Faces, GOLD, OUT, P, hurtEyes, ol, ol2, rimStroke, shade, type Pal } from '../util';
+import { Faces, GOLD, P, hurtEyes, ol, ol2, type Pal } from '../util';
 
-const EMBER = '#ff5a2a';
+const EMBER = '#ff6a2a';
+const MOSS = '#6cae4c';
+const MOSS_HI = '#a5d66d';
 
-function Arm({ side, p, boss }: { side: 'N' | 'F'; p: Pal; boss: boolean }) {
-  const far = side === 'F';
-  const c = far ? p.md : p.c;
-  const d = far ? p.dk : p.md;
+/** one boulder: outline, a lit top facet, a dark side facet, and a few chips */
+function Rock({ d, top, side, chips, p, far }: { d: string; top: string; side: string; chips?: string; p: Pal; far?: boolean }) {
   return (
-    <P n={`arm${side}U`} x={far ? 25 : -25} y={-30}>
-      <rect x={-8.5} y={-9} width={17} height={30} rx={5} fill={c} {...ol} />
-      <path d="M-8.5,10 H8.5" stroke={d} strokeWidth={1.2} />
-      {!far && <rect x={-7} y={-8} width={4} height={14} rx={2} fill={p.hi} opacity={0.35} />}
+    <>
+      <path d={d} fill={far ? p.dk : p.c} {...ol} />
+      <path d={side} fill={far ? p.dd : p.dk} opacity={0.6} />
+      <path d={top} fill={far ? p.md : p.lt} opacity={far ? 0.7 : 1} />
+      {chips && <path d={chips} stroke={far ? p.dd : p.dk} strokeWidth={1.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+      <path d={d} fill="none" {...ol} />
+    </>
+  );
+}
+
+/** The golem is turned a little to its right: limb N (left in the picture) is behind the body, limb F (right) in front. */
+function Arm({ side, p, boss }: { side: 'N' | 'F'; p: Pal; boss: boolean }) {
+  const far = side === 'N';
+  return (
+    <P n={`arm${side}U`} x={far ? -25 : 25} y={-30}>
+      <Rock p={p} far={far} d="M-9,-8 L-3,-12 L6,-11 L10,-5 L9,12 L5,20 L-5,20 L-9.6,11Z" top="M-8,-7.6 L-3,-11 L6,-10.2 L8.6,-6 L1,-3 L-6,-3.6Z" side="M9.4,-5 L8.6,12 L5,19.4 L0,19.4 L4,8 L2,-3Z" chips="M-6,6 l4,2 l-1,4" />
       {boss ? (
-        <path d="M-11,-8 Q-12,-16 0,-16 Q12,-16 11,-8 L9,0 H-9Z" fill={far ? '#6b6258' : '#8a8076'} {...ol} />
+        <g transform="translate(-2 -1) scale(0.84)">
+          <path d="M-13,-2 Q-14,-17 0,-18 Q14,-17 13,-2 Q6,2 0,0 Q-6,2 -13,-2Z" fill={far ? '#6b6258' : '#9a9088'} {...ol} />
+          <path d="M-3.6,-17 L0,-28 L4,-17Z M-11,-12 L-19,-18 L-13,-6Z M11,-12 L19,-18 L13,-6Z" fill={far ? '#857b70' : '#d3cabb'} {...ol2} />
+          <path d="M-9.6,-7 Q-8,-13.6 -1,-14" stroke="#fff" strokeWidth={1.6} fill="none" strokeLinecap="round" opacity={far ? 0.3 : 0.75} />
+          <path d="M-12.6,-3.6 Q-6,0 0,-2 Q6,0 12.6,-3.6" stroke={GOLD} strokeWidth={2} fill="none" />
+        </g>
       ) : (
-        <ellipse cx={0} cy={-8} rx={7} ry={2.5} fill="#5f9a4a" opacity={far ? 0.6 : 1} />
+        <>
+          <path d="M-9.6,-6 Q-8,-13 0,-12.6 Q8,-13 10.4,-5 Q7,-1.6 4.6,-5.4 Q2,-1 -1,-5 Q-4.4,0 -6,-4.4 Q-8,-2.6 -9.6,-6Z" fill={far ? '#4c7d38' : MOSS} {...ol2} />
+          {!far && <path d="M-6.4,-8 Q-3,-11 2,-10.4" stroke={MOSS_HI} strokeWidth={1.6} fill="none" strokeLinecap="round" />}
+        </>
       )}
-      {boss && <path d="M-4,-15 L0,-24 L4,-15Z" fill="#8a8076" {...ol2} />}
       <P n={`arm${side}L`} y={19}>
-        <rect x={-8} y={-5} width={16} height={26} rx={4.5} fill={c} {...ol} />
-        {!far && <rect x={-6.5} y={-4} width={3.4} height={12} rx={1.7} fill={p.hi} opacity={0.3} />}
-        <rect x={-8} y={7} width={16} height={3.2} fill={GOLD} opacity={boss ? 1 : 0} />
+        <Rock p={p} far={far} d="M-8,-5 L0,-7.4 L8,-5 L10,8 L8,20 L-8,20 L-10,9Z" top="M-7.4,-4.4 L0,-6.4 L7.4,-4.4 L4,-1 L-4.6,-1Z" side="M8,-4 L9.4,8 L7.6,19.4 L2,19.4 L4.6,8 L4,-1Z" chips="M-6.6,10 l4,-2 l2,3" />
+        {boss && <path d="M-10,6 H10 L9.6,11 H-9.6Z" fill={GOLD} {...ol2} />}
         <P n={`fist${side}`} y={21}>
           <g transform="translate(0 5.5) scale(1.35) translate(0 -5.5)">
-          <rect x={-10} y={-4} width={20} height={19} rx={5} fill={far ? p.dk : p.md} {...ol} />
-          <path d="M-5,-1 V12 M2,-1 V12" stroke={p.dd} strokeWidth={1} opacity={0.7} />
-          <rect x={-8} y={-2} width={6} height={3} rx={1.5} fill={p.hi} opacity={0.35} />
+            <Rock p={p} far={far} d="M-8,-4.6 L4,-5.4 L9.6,-1.6 L10.6,8 L7,14.6 L-6,15 L-10.6,10 L-11,0Z" top="M-7.6,-3.8 L4,-4.6 L8.6,-1.6 L2,0.6 L-9,0.4Z" side="M9,-1.4 L10,8 L6.8,14 L1,14.2 L5,7 L2.4,0.6Z" />
+            <path d="M-5.6,3 V14 M-0.6,3.4 V14.4 M4.2,3 V13.8" stroke={far ? p.dd : p.dk} strokeWidth={1.3} strokeLinecap="round" />
+            {!far && <path d="M-8.6,-1.6 L1,-2.6" stroke={p.hi} strokeWidth={1.2} strokeLinecap="round" opacity={0.8} />}
           </g>
         </P>
       </P>
@@ -40,14 +58,12 @@ function Arm({ side, p, boss }: { side: 'N' | 'F'; p: Pal; boss: boolean }) {
 }
 
 function Leg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
-  const far = side === 'F';
+  const far = side === 'N';
   return (
-    <P n={`leg${side}U`} x={far ? 11 : -12} y={-31}>
-      <rect x={-9} y={-6} width={18} height={26} rx={5} fill={far ? p.dk : p.md} {...ol} />
+    <P n={`leg${side}U`} x={far ? -12 : 11} y={-31}>
+      <Rock p={p} far={far} d="M-9,-6 H9 L10.6,8 L8,20 H-8 L-10.6,8Z" top="M-8,-5 H8 L5,0 H-5Z" side="M8.4,-5 L10,8 L7.6,19.4 H1 L5,8 L4,-5Z" />
       <P n={`foot${side}`} y={17}>
-        <rect x={-15} y={-2} width={28} height={16} rx={4} fill={far ? p.dd : p.dk} {...ol} />
-        <path d="M-9,2 V12" stroke={p.dd} strokeWidth={1.1} opacity={0.8} />
-        <rect x={-13} y={-1} width={8} height={3} rx={1.5} fill={p.hi} opacity={far ? 0.15 : 0.3} />
+        <Rock p={p} far={far} d="M-10,-3 L8,-4 L13,3 L13.6,14 H-16 L-16.6,6Z" top="M-9.6,-2 L7.6,-3 L11,2 L1,3.4 L-14.6,5.4Z" side="M11.6,2.4 L13,13.4 H2 L6,7 L1,3.4Z" chips="M-9.6,13 V8.6 M-3.4,13 V8.4" />
       </P>
     </P>
   );
@@ -57,60 +73,79 @@ export function Golem({ p, boss, ec }: { p: Pal; boss: boolean; ec: string }) {
   return (
     <P n="root">
       <g transform="scale(0.92)">
-        <Leg side="F" p={p} />
         <Leg side="N" p={p} />
+        <Leg side="F" p={p} />
         <P n="torso" y={-31}>
-          <Arm side="F" p={p} boss={boss} />
-          <path d="M-21,8 L-26,-24 Q-27,-38 -12,-40 L13,-40 Q27,-38 26,-24 L21,8Z" fill={p.c} {...ol} />
-          <path d="M8,-40 L13,-40 Q27,-38 26,-24 L21,8 L8,8Z" fill={p.dk} opacity={0.4} />
-          <rect x={-21} y={-3} width={42} height={5} fill={p.dk} opacity={0.5} />
-          <path d="M-22,-16 H24 M-8,-39 V-30 M10,-30 V-16" stroke={p.dd} strokeWidth={1} opacity={0.55} fill="none" />
-          <path d="M-25,-34 Q-24,-39 -14,-39" stroke="rgba(255,255,255,0.45)" strokeWidth={1.6} fill="none" strokeLinecap="round" />
-          <ellipse cx={-17} cy={-38} rx={6} ry={2.4} fill="#5f9a4a" />
-          {boss && rimStroke('M13,-40 Q27,-38 26,-24 L21,8', p.hi, 1.8)}
-          {/* chest rune: the merge conflict */}
-          <rect x={-14} y={-30} width={28} height={20} rx={4} fill={p.dd} stroke={OUT} strokeWidth={1} />
-          <path d="M-5,-26 L-10,-20 L-5,-14 M5,-26 L10,-20 L5,-14" stroke={EMBER} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M-1,-27 L1.5,-22 L-1.5,-18 L0.5,-13" stroke="#ffd34d" strokeWidth={1.2} fill="none" />
-          {boss && <path d="M-20,-6 L-17,2 M18,-10 L22,-2 M-22,-24 L-18,-30" stroke={EMBER} strokeWidth={1.6} strokeLinecap="round" />}
+          <Arm side="N" p={p} boss={boss} />
+          <Rock
+            p={p}
+            d="M-19,8 L-25,-8 L-27.6,-26 L-22,-38 L-8,-42 L14,-41 L25,-35 L28,-22 L24,-4 L19,8Z"
+            top="M-26,-27 L-21.4,-37 L-8,-41 L14,-40 L23.6,-34.6 L12,-32 L-8,-33 L-18,-29Z"
+            side="M24.4,-34.4 L27,-22 L23.4,-4 L18.6,7.4 H6 L14,-6 L18,-20 L12,-32Z"
+            chips="M-24,-12 l6,2 l-1,5 M-19,2 l8,-3 M-25,-21 l5,1 M-12,-35 l6,2 l5,-2 M2,4 l4,-3 l5,1 M-6,-4 l5,2"
+          />
+          {/* the carved conflict, lit from inside */}
+          <path d="M-17,-29 L11,-30 L14,-11 L-13,-9Z" fill={p.dd} {...ol} />
+          <path d="M-13,-26 L8.6,-27 L10.6,-13.6 L-10.6,-12Z" fill={EMBER} opacity={0.22} />
+          <path d="M-6,-25 L-12,-19 L-5,-13.4 M3,-25.6 L10,-20 L4.4,-13.8" stroke={EMBER} strokeWidth={3.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M-6,-25 L-12,-19 L-5,-13.4 M3,-25.6 L10,-20 L4.4,-13.8" stroke="#ffe08a" strokeWidth={1.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M-1.4,-27 L1,-21.6 L-2.4,-18 L0.6,-12" stroke="#ffd34d" strokeWidth={1.5} fill="none" strokeLinejoin="round" />
+          {boss ? (
+            <>
+              <path d="M-23,-20 l4,4 l-2,5 l4,4 M21,-26 l-3,5 l3,5 l-4,6 M-8,3 l3,-5 l5,1 l3,-4" stroke={EMBER} strokeWidth={2.4} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M-23,-20 l4,4 l-2,5 l4,4 M21,-26 l-3,5 l3,5 l-4,6 M-8,3 l3,-5 l5,1 l3,-4" stroke="#ffd34d" strokeWidth={0.9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            </>
+          ) : (
+            <>
+              <path d="M8,-41.4 Q18,-43 24,-36 Q27,-31 24.6,-28 Q22,-32 20,-28.6 Q18,-35 14.6,-33 Q12,-38 8,-41.4Z" fill={MOSS} {...ol2} />
+              <path d="M13,-39.6 Q18,-40 21.6,-36" stroke={MOSS_HI} strokeWidth={1.5} fill="none" strokeLinecap="round" />
+            </>
+          )}
           <P n="head" x={-4} y={-38}>
-            {boss && <path d="M-17,-24 L-21,-42 L-12,-30 L-5,-47 L2,-30 L10,-44 L13,-24Z" fill={shade(p.c, 0.15)} {...ol} />}
-            <rect x={-22} y={-31} width={38} height={33} rx={7} fill={p.lt} {...ol} />
-            <path d="M5,-31 H9 Q16,-31 16,-24 V-5 Q16,2 9,2 H5Z" fill={p.c} opacity={0.5} />
-            <path d="M-21,-30 Q-18,-31 -12,-31" stroke="rgba(255,255,255,0.5)" strokeWidth={1.6} fill="none" strokeLinecap="round" />
-            {/* brow: one heavy slab per side, slanting down towards the nose */}
-            <path d="M-21,-25 L-3,-18 L-3,-12.5 L-21,-19.5Z" fill={p.dd} {...ol2} />
-            <path d="M0,-18 L13,-24 L13,-18.5 L0,-12.5Z" fill={p.dd} {...ol2} />
+            {boss && <path d="M-19,-26 L-23,-43 L-13,-34 L-6,-50 L2,-34 L12,-46 L13.6,-26Z" fill={p.lt} {...ol} />}
+            {boss && <path d="M2,-34 L12,-46 L13.6,-26 H4Z M-13,-34 L-6,-50 L-5,-28 H-11Z" fill={p.dk} opacity={0.4} />}
+            <Rock p={p} d="M-21,-28 L-13,-33 L8,-33 L16.6,-27 L18,-10 L13,1.6 L-15,2.6 L-23,-4 L-24,-18Z" top="M-20,-27.4 L-12.8,-32 L8,-32 L15,-27 L6,-24.6 L-14,-24Z" side="M15.4,-26.6 L17,-10 L12.6,1 H2 L9,-9 L6,-24.6Z" />
+            {/* eye sockets under one heavy brow */}
+            <path d="M-22,-15.6 L-3,-12 L14,-15.6 L13,-7 L2,-5 L-4,-7.6 L-20,-5.6Z" fill="#1d1420" />
             <Faces
               normal={
                 <>
-                  <rect x={-19} y={-12} width={13} height={7} rx={1.5} fill={ec} {...ol2} />
-                  <rect x={1.5} y={-11} width={10.5} height={6} rx={1.5} fill={ec} {...ol2} />
-                  <rect x={-17.5} y={-10.8} width={4} height={2.2} rx={1} fill="#fff" opacity={0.85} />
-                  <rect x={3} y={-9.8} width={3.4} height={2} rx={1} fill="#fff" opacity={0.85} />
+                  <path d="M-19,-13 L-6.4,-10 L-7,-6.4 L-18,-7Z" fill={ec} {...ol2} /><path d="M1,-10 L12,-13 L11.6,-7.4 L2,-6Z" fill={ec} {...ol2} />
+                  <path d="M-17,-11 L-12,-9.8 L-12.6,-8 L-16.6,-8.4Z M3.4,-9.4 L7.4,-10.4 L7,-8 L3.8,-7.6Z" fill="#fff" opacity={0.85} />
                 </>
               }
               hurt={
                 <>
-                  <rect x={-19} y={-12} width={13} height={7} rx={1.5} fill={ec} {...ol2} />
-                  <rect x={1.5} y={-11} width={10.5} height={6} rx={1.5} fill={ec} {...ol2} />
-                  {hurtEyes(-12.5, -8.5, 6.7, -8, 2.4, 1.6)}
-                  <path d="M-21,-27 L-3,-20 M0,-20 L13,-26" stroke={OUT} strokeWidth={1.4} />
+                  <path d="M-19,-13 L-6.4,-12 L-7,-6 L-18,-6.4Z M1,-12 L12,-13 L11.6,-6.8 L2,-6Z" fill="#fff" {...ol2} />
+                  {hurtEyes(-12.6, -9.4, 6.6, -9.2, 2.5, 1.7)}
                 </>
               }
             />
-            <path d="M-2.5,-10 V-3" stroke={p.dd} strokeWidth={1.4} strokeLinecap="round" />
-            <rect x={-18} y={-5.5} width={31} height={6.5} rx={1.5} fill={p.dd} {...ol2} />
-            <path d="M-12,-5.5 V1 M-6,-5.5 V1 M0,-5.5 V1 M6,-5.5 V1" stroke={p.lt} strokeWidth={1.6} />
-            <ellipse cx={-4} cy={-31} rx={8} ry={2.4} fill="#5f9a4a" />
-            {boss && rimStroke('M0,-31 H9 Q16,-31 16,-24 V-5', p.hi, 1.8)}
-            {boss && <rect x={-22} y={-30} width={38} height={4.4} fill={GOLD} stroke={OUT} strokeWidth={0.9} />}
+            <path d="M-25.6,-20 L-4,-16 L-2,-11.4 L-5,-10.4 L-24.6,-13.6Z" fill={p.c} {...ol} /><path d="M-1.6,-15.6 L17.6,-20 L18,-13.6 L1.4,-10Z" fill={p.md} {...ol} />
+            <path d="M-23.6,-18 L-6,-14.8" stroke={p.hi} strokeWidth={1.4} strokeLinecap="round" opacity={0.8} />
+            {/* jaw of square teeth */}
+            <path d="M-18.6,-4.6 L12,-4 L11,3.4 L-13,4.4Z" fill="#1d1420" {...ol2} />
+            <path d="M-16,-4.4 h5.4 v4 h-4.6Z M-9.6,-4.4 h5.4 v4.4 h-5.4Z M-3.2,-4.2 h5.4 v4.2 h-5.4Z M3.2,-4 h5.6 l-0.4,3.8 h-5.2Z" fill={p.lt} {...ol2} />
+            {boss ? (
+              <>
+                <path d="M-24,-29 L17.4,-29.6 L18,-23.6 L-24.6,-22.6Z" fill={GOLD} {...ol} /><path d="M-22,-27.4 L6,-27.8" stroke="#fff3b8" strokeWidth={1.4} strokeLinecap="round" />
+                <path d="M-4,-30 l4,4 l-4,4.6 l-4,-4.6Z" fill="#ff4a2a" {...ol2} />
+              </>
+            ) : (
+              <>
+                <path d="M-20,-28 Q-14,-36 -2,-35 Q10,-36 15.6,-28 Q12,-23 9,-27.6 Q5,-22 1,-27 Q-3,-20 -7,-26.6 Q-11,-22 -14,-26.6 Q-17,-24 -20,-28Z" fill={MOSS} {...ol2} />
+                <path d="M-14,-30 Q-8,-33 0,-32.4" stroke={MOSS_HI} strokeWidth={1.8} fill="none" strokeLinecap="round" />
+                <path d="M6,-33 Q5,-39 9,-42 M6,-34 Q10,-37 13,-36" stroke="#4c7d38" strokeWidth={1.5} fill="none" strokeLinecap="round" />
+                <path d="M9,-42h.1M13,-36h.1" stroke="#ff8fb0" strokeWidth={4} strokeLinecap="round" /><path d="M9,-42h.1M13,-36h.1" stroke="#ffe27a" strokeWidth={1.5} strokeLinecap="round" />
+              </>
+            )}
           </P>
-          <Arm side="N" p={p} boss={boss} />
+          <Arm side="F" p={p} boss={boss} />
         </P>
       </g>
     </P>
   );
 }
+
 
 export const GOLEM_REST = { rot: { armNU: 8, armNL: 14, armFU: -6, armFL: 12, head: -2 } };

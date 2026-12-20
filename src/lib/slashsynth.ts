@@ -1,69 +1,222 @@
+import { SLASH_LEVELS } from './slashLevels';
+
 /**
- * Slash sounds for the hero's sword, synthesised with Web Audio (no audio files).
+ * Sounds for the hero's sword, synthesised with Web Audio (no audio files).
  *
- * Two layers, scheduled separately so each lands where the animation needs it:
- *  - swing: a fast airy whoosh, filtered noise with a sweeping band-pass. Starts with the swing and ends on the impact.
- *  - cut: a crisp noise tick, a short body knock and a bright metallic ring from inharmonic partials.
- *    Heavier weights add a low thump and a longer ring.
+ *  - slash: one of three sharp, steely swings, loudest on the impact. Each is built once from a table of levels
+ *    (slashLevels.ts): random-phase noise shaped by the table, plus steel notes that outlast the air.
+ *  - punch: the weight of a critical or a finishing blow, a short falling thump on the impact. A normal hit has none.
+ *  - whoosh: plain moving air, for the battle intro and the cut-in.
  *
- * Both take any BaseAudioContext, so the same code runs live (AudioContext) and offline (OfflineAudioContext),
- * which is how the levels and the brightness over time were checked.
+ * All take any BaseAudioContext, so the same code runs live and offline (OfflineAudioContext), which is how the levels
+ * are checked.
  */
 
-export type SlashVariant = 'A' | 'B' | 'C';
-export type SlashWeight = 'light' | 'heavy' | 'huge';
+/** light: a normal hit. heavy: the critical. huge: the finishing blow's first two cuts. final: its last one. */
+export type SlashWeight = 'light' | 'heavy' | 'huge' | 'final';
 export type SlashDir = 'up' | 'down';
 
-export interface SwingOpts {
-  variant: SlashVariant;
-  dir: SlashDir;
-  weight: SlashWeight;
-  /** seconds the swing lasts: the whoosh peaks at the end of it, which is the impact */
-  len: number;
-  rnd?: () => number;
-}
-export interface CutOpts {
-  variant: SlashVariant;
-  dir: SlashDir;
-  weight: SlashWeight;
-  rnd?: () => number;
+/* ------------------------------------------------------------------ */
+/* The slash                                                            */
+/* ------------------------------------------------------------------ */
+
+const RATE = 48000;
+const EDGES = [60, 120, 200, 300, 420, 560, 750, 1000, 1300, 1700, 2200, 2800, 3500, 4400, 5500, 7000, 9000, 11500, 16000];
+const BANDS = EDGES.length - 1;
+/** the steel of each swing: [Hz, dB] */
+const STEEL: [number, number][][] = [
+  [[3305, 0], [1620, -11], [1667, -13], [2651, -14], [2704, -14], [3706, -18], [3800, -18], [5021, -14], [5317, -9], [6012, -8], [6920, -19], [8153, -8], [8616, -13], [11845, -13]],
+  [[3302, 0], [3929, -4], [3120, -6], [3229, -7], [5024, -1], [4342, -9], [4485, -9], [1983, -14], [1749, -15], [2684, -13], [6117, -6], [6328, -8], [6920, -13], [8338, -8], [9360, -6], [12363, -14]],
+  [[3226, 0], [3932, -3], [3803, -6], [4342, -5], [5021, -6], [5326, -6], [3117, -12], [3706, -12], [2604, -9], [2194, -15], [1749, -16], [6152, -5], [6923, -8], [9524, -13], [10020, -9], [11426, -12]],
+];
+/** seconds between the rows of a table, and the silence before the first one */
+const ROW = 0.02;
+const LEAD = 0.04;
+/** where in the sound a swing is loudest, seconds: this lands on the impact */
+const PEAK = LEAD + 0.11;
+
+const lin = (db: number) => 10 ** (db / 20);
+
+/** in-place FFT; the length is a power of two */
+function fft(re: Float64Array, im: Float64Array) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let b = n >> 1;
+    for (; j & b; b >>= 1) j ^= b;
+    j ^= b;
+    if (i < j) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let size = 2; size <= n; size <<= 1) {
+    for (let k = 0; k < size / 2; k++) {
+      const a = (-2 * Math.PI * k) / size;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      for (let i = k; i < n; i += size) {
+        const q = i + size / 2;
+        const x = re[q] * c - im[q] * s;
+        const y = re[q] * s + im[q] * c;
+        re[q] = re[i] - x;
+        im[q] = im[i] - y;
+        re[i] += x;
+        im[i] += y;
+      }
+    }
+  }
 }
 
-interface Voice {
-  /** whoosh band-pass sweep, Hz, for a down cut (an up cut sweeps the other way) */
-  sweep: [number, number];
-  q: number;
-  /** high-pass under the whoosh */
-  hp: number;
-  /** whoosh peak level before weight */
-  air: number;
-  /** ring: base Hz and the partial ratios (inharmonic, like a struck bar) */
-  ring: number;
-  ratios: number[];
-  /** ring level of the first partial before weight, and its length in seconds for a light cut */
-  ringVol: number;
-  ringLen: number;
-  /** noise tick: high-pass Hz and level */
-  tickHp: number;
-  tick: number;
-  /** body knock level */
-  body: number;
+/** one swing as samples, its loudest point at 1 */
+function renderSlash(index: number): Float32Array {
+  const rows = SLASH_LEVELS[index];
+  const last = rows.length - 1;
+  const len = Math.ceil((LEAD + rows.length * ROW + 0.08) * RATE);
+  const out = new Float32Array(len);
+  /** level of band `b` at `t` seconds: between the rows, and falling away fast outside the table */
+  const level = (t: number, b: number) => {
+    const x = (t - LEAD) / ROW;
+    if (x < 0) return rows[0][b] + x * 14;
+    const r = Math.min(last, x);
+    const k = Math.floor(r);
+    const f = r - k;
+    return rows[k][b] * (1 - f) + rows[Math.min(k + 1, last)][b] * f - Math.max(0, x - r) * 14;
+  };
+  /** how much of a band is steel instead of air: more as the air dies */
+  const share = (t: number) => 0.4 + 0.52 * Math.min(1, Math.max(0, (t - LEAD - 0.1) / 0.12));
+  const steel = Array.from({ length: BANDS }, (_, b) => STEEL[index].filter(([f]) => f >= EDGES[b] && f < EDGES[b + 1]));
+
+  // the air: overlapping frames of noise with the table's spectrum
+  const n = 1024;
+  const win = Float64Array.from({ length: n }, (_, k) => Math.sin((Math.PI * (k + 0.5)) / n));
+  for (let p = 0; p + n < len; p += n / 4) {
+    const re = new Float64Array(n);
+    const im = new Float64Array(n);
+    const t = (p + n / 2) / RATE;
+    for (let b = 0; b < BANDS; b++) {
+      const k0 = Math.ceil((EDGES[b] * n) / RATE);
+      const k1 = Math.max(k0 + 1, Math.ceil((EDGES[b + 1] * n) / RATE));
+      const a = lin(level(t, b)) * Math.sqrt((1 - (steel[b].length ? share(t) : 0)) / (k1 - k0));
+      for (let k = k0; k < k1; k++) {
+        const ph = Math.random() * 2 * Math.PI;
+        re[k] = re[n - k] = a * Math.cos(ph);
+        im[k] = a * Math.sin(ph);
+        im[n - k] = -im[k];
+      }
+    }
+    fft(re, im);
+    for (let k = 0; k < n; k++) out[p + k] += re[k] * win[k] * 0.5;
+  }
+  // the steel: steady notes that follow the level of their band
+  steel.forEach((notes, b) => {
+    const sum = notes.reduce((a, [, db]) => a + 10 ** (db / 10), 0);
+    for (const [f, db] of notes) {
+      let ph = Math.random() * 2 * Math.PI;
+      const w = 2 * Math.sqrt(10 ** (db / 10) / sum);
+      let g = 0;
+      for (let k = 0; k < len; k++) {
+        if (k % 64 === 0) g = w * lin(level(k / RATE, b)) * Math.sqrt(share(k / RATE));
+        ph += (2 * Math.PI * f) / RATE;
+        out[k] += g * Math.sin(ph);
+      }
+    }
+  });
+  let peak = 0;
+  for (const x of out) peak = Math.max(peak, Math.abs(x));
+  for (let k = 0; k < len; k++) out[k] /= peak;
+  return out;
 }
 
-const VOICES: Record<SlashVariant, Voice> = {
-  // A: Blade. Balanced: clear whoosh, a bright ring that rings out.
-  A: { sweep: [3200, 1100], q: 1.6, hp: 500, air: 0.48, ring: 2100, ratios: [1, 2.76, 5.4, 8.93], ringVol: 0.075, ringLen: 0.26, tickHp: 3500, tick: 0.17, body: 0.1 },
-  // B: Airy. A longer breath of air, a softer high ring that goes quickly.
-  B: { sweep: [4600, 1700], q: 0.9, hp: 700, air: 0.34, ring: 2700, ratios: [1, 3.1, 5.9, 9.4], ringVol: 0.05, ringLen: 0.18, tickHp: 4500, tick: 0.14, body: 0.07 },
-  // C: Steel. A short sharp whoosh and a heavier, longer clang that sits lower.
-  C: { sweep: [2500, 900], q: 1.9, hp: 400, air: 0.62, ring: 1650, ratios: [1, 2.32, 4.25, 6.63, 9.38], ringVol: 0.09, ringLen: 0.36, tickHp: 2800, tick: 0.18, body: 0.14 },
+const rendered: Float32Array[] = [];
+const slashSamples = (i: number) => (rendered[i] ??= renderSlash(i));
+
+/** Build the swings ahead of the first blow, one per task (each takes 10-20 ms). Safe to call many times. */
+export function prepareSlashes(): void {
+  const next = () => {
+    const i = SLASH_LEVELS.findIndex((_, k) => !rendered[k]);
+    if (i < 0) return;
+    slashSamples(i);
+    setTimeout(next, 30);
+  };
+  setTimeout(next, 30);
+}
+
+const buffers = new WeakMap<BaseAudioContext, AudioBuffer[]>();
+function slashBuffer(ac: BaseAudioContext, i: number): AudioBuffer {
+  let list = buffers.get(ac);
+  if (!list) buffers.set(ac, (list = []));
+  if (!list[i]) {
+    const d = slashSamples(i);
+    list[i] = ac.createBuffer(1, d.length, RATE);
+    list[i].copyToChannel(d, 0);
+  }
+  return list[i];
+}
+
+/** level and speed (a slower one is lower and longer) */
+const SLASH: Record<SlashWeight, { vol: number; rate: number }> = {
+  light: { vol: 0.7, rate: 1 },
+  heavy: { vol: 1, rate: 0.95 },
+  huge: { vol: 0.95, rate: 1 },
+  final: { vol: 1.18, rate: 0.82 },
 };
 
-const WEIGHT = {
-  light: { air: 1, ring: 1, len: 1, thump: 0, tick: 1 },
-  heavy: { air: 1.3, ring: 1.3, len: 1.7, thump: 0.28, tick: 1.25 },
-  huge: { air: 1.6, ring: 1.55, len: 2.6, thump: 0.38, tick: 1.4 },
-} as const;
+let turn = 0;
+
+/** one swing, loudest at `hit`. Normal hits take the three swings in turn, so a run of them doesn't repeat. */
+export function scheduleSlash(ac: BaseAudioContext, dest: AudioNode, hit: number, o: { dir: SlashDir; weight: SlashWeight }): void {
+  const w = SLASH[o.weight];
+  const i = o.weight === 'light' ? turn++ % SLASH_LEVELS.length : o.weight === 'huge' ? (o.dir === 'up' ? 2 : 0) : 1;
+  const rate = o.weight === 'light' ? 1 + (Math.random() - 0.5) * 0.06 : w.rate;
+  const src = ac.createBufferSource();
+  src.buffer = slashBuffer(ac, i);
+  src.playbackRate.value = rate;
+  const start = hit - PEAK / rate;
+  const at = Math.max(ac.currentTime, start);
+  const g = ac.createGain();
+  // when the impact is too close for the whole swing, it comes in part way: a short fade keeps that from clicking
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(w.vol, at + 0.006);
+  src.connect(g).connect(dest);
+  src.start(at, (at - start) * rate);
+}
+
+/* ------------------------------------------------------------------ */
+/* The punch                                                            */
+/* ------------------------------------------------------------------ */
+
+function drop(ac: BaseAudioContext, dest: AudioNode, t: number, f0: number, f1: number, vol: number, dur: number) {
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(f0, t);
+  osc.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.75);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  osc.connect(g).connect(dest);
+  osc.start(t);
+  osc.stop(t + dur + 0.06);
+}
+
+/** the deep thump, its length, and the knock above it that small speakers can still play */
+const PUNCH: Partial<Record<SlashWeight, { thump: number; dur: number; knock: number }>> = {
+  heavy: { thump: 0.6, dur: 0.24, knock: 0.3 },
+  huge: { thump: 0.5, dur: 0.18, knock: 0.25 },
+  final: { thump: 0.7, dur: 0.5, knock: 0.35 },
+};
+
+/** the weight of a big blow, on the impact; nothing for a normal hit */
+export function schedulePunch(ac: BaseAudioContext, dest: AudioNode, t: number, weight: SlashWeight): void {
+  const p = PUNCH[weight];
+  if (!p) return;
+  drop(ac, dest, t, 150, 46, p.thump, p.dur);
+  drop(ac, dest, t, 340, 95, p.knock, 0.07);
+}
+
+/* ------------------------------------------------------------------ */
+/* The whoosh                                                           */
+/* ------------------------------------------------------------------ */
 
 const noiseCache = new WeakMap<BaseAudioContext, AudioBuffer>();
 function noise(ac: BaseAudioContext): AudioBuffer {
@@ -82,105 +235,29 @@ function noise(ac: BaseAudioContext): AudioBuffer {
   return b;
 }
 
-/** +-spread around 1 */
-const jit = (rnd: () => number, spread: number) => 1 + (rnd() * 2 - 1) * spread;
-
-/** the whoosh: filtered noise, band-pass sweeping through the swing, loudest at its end */
-export function scheduleSwing(ac: BaseAudioContext, dest: AudioNode, t: number, o: SwingOpts): void {
-  const rnd = o.rnd ?? Math.random;
-  const v = VOICES[o.variant];
-  const w = WEIGHT[o.weight];
+/** moving air without a blade: band-passed noise sweeping for `len` seconds, loudest at its end */
+export function scheduleWhoosh(ac: BaseAudioContext, dest: AudioNode, t: number, o: { dir: SlashDir; len: number }): void {
+  const jit = (spread: number) => 1 + (Math.random() * 2 - 1) * spread;
   const len = Math.max(0.04, o.len);
-  const dirK = o.dir === 'down' ? 1 : 1.12; // up cuts sit a little higher
-  const f0 = (o.dir === 'down' ? v.sweep[0] : v.sweep[1] * 1.1) * dirK * jit(rnd, 0.05);
-  const f1 = (o.dir === 'down' ? v.sweep[1] : v.sweep[0] * 0.9) * dirK * jit(rnd, 0.05);
+  const [f0, f1] = o.dir === 'down' ? [5200, 1500] : [1850, 5240];
   const src = ac.createBufferSource();
   src.buffer = noise(ac);
   src.loop = true;
   const bp = ac.createBiquadFilter();
   bp.type = 'bandpass';
-  bp.Q.value = v.q * (o.weight === 'light' ? 1 : 0.8);
-  bp.frequency.setValueAtTime(f0, t);
-  bp.frequency.exponentialRampToValueAtTime(f1, t + len);
+  bp.Q.value = 0.88;
+  bp.frequency.setValueAtTime(f0 * jit(0.05), t);
+  bp.frequency.exponentialRampToValueAtTime(f1 * jit(0.05), t + len);
   const hp = ac.createBiquadFilter();
   hp.type = 'highpass';
-  hp.frequency.value = v.hp;
+  hp.frequency.value = 600;
   const g = ac.createGain();
-  const peak = v.air * w.air * jit(rnd, 0.12);
+  const peak = 0.775 * jit(0.12);
   g.gain.setValueAtTime(0.0001, t);
   g.gain.exponentialRampToValueAtTime(peak * 0.3, t + len * 0.45);
   g.gain.exponentialRampToValueAtTime(peak, t + len * 0.92);
   g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.03);
   src.connect(bp).connect(hp).connect(g).connect(dest);
-  src.start(t, rnd() * 0.3);
+  src.start(t, Math.random() * 0.3);
   src.stop(t + len + 0.05);
-}
-
-/** the cut: tick, body knock, metallic ring, and a low thump for the heavy weights */
-export function scheduleCut(ac: BaseAudioContext, dest: AudioNode, t: number, o: CutOpts): void {
-  const rnd = o.rnd ?? Math.random;
-  const v = VOICES[o.variant];
-  const w = WEIGHT[o.weight];
-  const lvl = jit(rnd, 0.1);
-
-  // 1. the tick: a few milliseconds of bright noise
-  {
-    const src = ac.createBufferSource();
-    src.buffer = noise(ac);
-    const hp = ac.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = v.tickHp * jit(rnd, 0.08);
-    const g = ac.createGain();
-    g.gain.setValueAtTime(v.tick * w.tick * lvl, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03 * Math.min(1.6, w.len));
-    src.connect(hp).connect(g).connect(dest);
-    src.start(t, rnd() * 0.3);
-    src.stop(t + 0.07);
-  }
-  // 2. the body knock: a short falling sine so the cut has some weight
-  {
-    const osc = ac.createOscillator();
-    const g = ac.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(300 * jit(rnd, 0.06), t);
-    osc.frequency.exponentialRampToValueAtTime(90, t + 0.05);
-    g.gain.setValueAtTime(v.body * lvl, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
-    osc.connect(g).connect(dest);
-    osc.start(t);
-    osc.stop(t + 0.08);
-  }
-  // 3. the ring: inharmonic partials, higher ones dying faster
-  {
-    const base = v.ring * (o.dir === 'down' ? 1 : 1.06) * jit(rnd, 0.04);
-    const len = v.ringLen * w.len;
-    v.ratios.forEach((r, i) => {
-      const osc = ac.createOscillator();
-      const g = ac.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = base * r;
-      const vol = v.ringVol * w.ring * lvl * Math.pow(0.62, i);
-      const dur = len * Math.pow(0.62, i * 0.8);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.004 + dur);
-      osc.connect(g).connect(dest);
-      osc.start(t);
-      osc.stop(t + dur + 0.03);
-    });
-  }
-  // 4. the thump
-  if (w.thump > 0) {
-    const osc = ac.createOscillator();
-    const g = ac.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(95, t);
-    osc.frequency.exponentialRampToValueAtTime(38, t + 0.2);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(w.thump, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + (o.weight === 'huge' ? 0.3 : 0.22));
-    osc.connect(g).connect(dest);
-    osc.start(t);
-    osc.stop(t + 0.35);
-  }
 }

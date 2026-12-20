@@ -584,7 +584,7 @@ a.chip:hover {
   font-family: var(--pixel);
   font-size: 46px;
   font-weight: 700;
-  fill: #4b5270;
+  fill: #c4cdf7;
 }
 .pip {
   fill: rgba(255, 255, 255, 0.25);
@@ -629,6 +629,10 @@ a.chip:hover {
 /* Level of detail: art puts its fine detail in <g class="d">; the map hides it when zoomed out. */
 .lod-low .d {
   display: none;
+}
+/* too small to see from far away, and hundreds of them at once made the whole-world view stutter */
+.lod-low :is(.glow, .flicker, .win, .smoke, .cracks) {
+  animation: none;
 }
 .tw {
   animation: twk 1.8s ease-in-out infinite;
@@ -1969,6 +1973,25 @@ a.note:focus-visible {
   }
   6% {
     opacity: 0.2;
+  }
+}
+/* smoke moves as whole groups: animating each puff made the map stutter */
+.puff-rise {
+  animation: puff-rise 4.5s ease-in-out infinite;
+}
+.puff-drift {
+  animation: puff-drift 9s ease-in-out infinite;
+}
+@keyframes puff-rise {
+  50% {
+    transform: translate(4px, -9px);
+    opacity: 0.6;
+  }
+}
+@keyframes puff-drift {
+  50% {
+    transform: translate(9px, -5px);
+    opacity: 0.78;
   }
 }
 .cracks {

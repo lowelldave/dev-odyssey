@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from '../../lib/motion';
+import { prepareSlashes } from '../../lib/slashsynth';
 import { battleSfx } from '../../lib/sound';
 import { clearStatic, staticOutcome } from './fx/fallback';
 import { layoutStage } from './fx/stageConsts';
@@ -30,6 +31,7 @@ let enginePromise: Promise<Engine | null> | null = null;
 
 /** Start loading the effects chunk (safe to call many times). Call it when a battle or the prep panel opens. */
 export function preloadBattleFx(): Promise<Engine | null> {
+  prepareSlashes();
   if (!enginePromise) {
     enginePromise = import('./fx/engine').catch(() => {
       enginePromise = null; // a later battle may try again

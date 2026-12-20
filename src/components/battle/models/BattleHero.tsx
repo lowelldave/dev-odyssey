@@ -18,75 +18,125 @@
  */
 import { HERO_POSES, type HeroPoseName } from './poses';
 import type { FaceName } from './util';
-import { GOLD, OUT, P, PoseProvider, Cap, ol, ol2, shade, type Pose } from './util';
+import { GOLD, OUT, P, PoseProvider, ol, ol2, shade, type Pose } from './util';
 
-const TUNIC = '#2f5fc4';
-const TUNIC_D = '#244a9c';
-const SKIN = '#ffd2a6';
-const HAIR = '#7a3e1d';
-const CAPE = '#c8332f';
-const TROUSER = '#34405a';
-const BOOT = '#5a3a22';
-const GLOVE = '#6b4527';
+const TUNIC = '#2f63cf';
+const TUNIC_D = '#22479b';
+const TUNIC_L = '#5b8cf0';
+const SKIN = '#ffd5ab';
+const SKIN_D = '#eba678';
+const HAIR = '#7d401e';
+const HAIR_L = '#b8682f';
+const CAPE = '#cf3631';
+const CAPE_D = '#8f1f22';
+const CAPE_L = '#ee6351';
+const TROUSER = '#3a4766';
+const BOOT = '#65402a';
+const GLOVE = '#75492b';
+const GOLD_D = '#b27a1e';
+const GOLD_L = '#ffe08a';
+const STEEL = '#c9d3e3';
+const STEEL_D = '#8493ad';
 
-/** a limb segment with a soft shadow down its far edge (light comes from the upper left) */
-function Limb(p: { w: number; y0: number; y1: number; fill: string }) {
-  const { w, y0, y1 } = p;
+/**
+ * A limb segment that narrows from w at its joint to w1 at its end. Both ends are round and as wide as the parts they
+ * meet, so no gap opens when a joint bends. Light comes from the upper left: a shadow runs down the far edge.
+ */
+function Limb({ w, w1 = w, y0, y1, fill }: { w: number; w1?: number; y0: number; y1: number; fill: string }) {
+  const a = w / 2;
+  const b = w1 / 2;
   return (
     <>
-      <Cap {...p} />
-      <path d={`M${w * 0.12},${y0 + 1.4} Q${w * 0.42},${y0 + 2} ${w * 0.42},${y0 + w / 2} V${y1 - w / 2} Q${w * 0.42},${y1 - 2} ${w * 0.12},${y1 - 1.4} Q${w * 0.22},${(y0 + y1) / 2} ${w * 0.12},${y0 + 1.4} Z`} fill="rgba(20,14,40,0.2)" />
+      <path d={`M${-a},${y0 + a} A${a},${a} 0 0 1 ${a},${y0 + a} L${b},${y1 - b} A${b},${b} 0 0 1 ${-b},${y1 - b} Z`} fill={fill} {...ol} />
+      <path d={`M${a * 0.2},${y0 + 1} A${a},${a} 0 0 1 ${a - 0.7},${y0 + a} L${b - 0.7},${y1 - b} A${b},${b} 0 0 1 ${b * 0.2},${y1 - 0.9} Q${a * 0.55},${(y0 + y1) / 2} ${a * 0.2},${y0 + 1} Z`} fill="rgba(22,14,44,0.26)" />
     </>
+  );
+}
+
+function Sword() {
+  return (
+    <P n="sword" y={3}>
+      {/* blade: lit half, shaded half, fuller, edge shine */}
+      <polygon points="-4.5,-5 -3.9,-45 0,-52 3.9,-45 4.5,-5" fill="#f1f6fd" {...ol} />
+      <polygon points="0,-51 3.4,-44.8 3.9,-6 0,-6" fill="#b4c2d8" />
+      <path d="M-1.1,-8 L-0.8,-39 L0,-42 L0.8,-39 L1.1,-8 Z" fill="#8798b4" />
+      <path d="M-3,-9 L-2.7,-43" stroke="#fff" strokeWidth={1} strokeLinecap="round" />
+      <path d="M-3.2,-20 L2.9,-26 M-3.1,-23 L2.8,-29" stroke="#fff" strokeWidth={0.9} opacity={0.75} />
+      {/* winged guard with a gem */}
+      <path d="M-10,-8.4 Q-8.4,-6.8 -4.6,-7.4 L0,-8.8 L4.6,-7.4 Q8.4,-6.8 10,-8.4 Q10.8,-4 6,-3 H-6 Q-10.8,-4 -10,-8.4 Z" fill={GOLD} {...ol} />
+      <path d="M-8.8,-6.4 Q-6,-5.6 -3.2,-6.3" stroke={GOLD_L} strokeWidth={1} fill="none" strokeLinecap="round" />
+      <path d="M-6,-3.7 H6 Q8.8,-4.2 9.6,-6" stroke={GOLD_D} strokeWidth={1} fill="none" />
+      <path d="M0,-8 L2.3,-5.4 L0,-2.8 L-2.3,-5.4 Z" fill="#4fc3ff" stroke={OUT} strokeWidth={0.6} />
+      <path d="M-0.9,-5.6 L0,-6.7" stroke="#fff" strokeWidth={0.8} strokeLinecap="round" />
+      <rect x={-1.9} y={-3} width={3.8} height={10} rx={1.4} fill={BOOT} {...ol2} />
+      <path d="M-1.6,-0.6 L1.6,0.8 M-1.6,2 L1.6,3.4 M-1.6,4.6 L1.6,6" stroke="#3a2114" strokeWidth={0.8} />
+      <circle cx={0} cy={9.4} r={2.4} fill={GOLD} {...ol2} />
+      <circle cx={-0.7} cy={8.7} r={0.7} fill={GOLD_L} />
+    </P>
   );
 }
 
 function Arm({ side }: { side: 'R' | 'L' }) {
   const far = side === 'L';
-  const k = far ? -0.22 : 0;
-  const sleeve = shade(TUNIC, 0.1 + k);
-  const skin = shade(SKIN, k * 0.6);
+  const k = far ? -0.24 : 0;
   const glove = shade(GLOVE, k);
+  const gold = shade(GOLD, k);
   return (
     <P n={`upperArm${side}`} x={far ? 9 : -4} y={-21}>
-      <Limb w={9.4} y0={-5} y1={14.5} fill={sleeve} />
-      <rect x={-4.7} y={8.6} width={9.4} height={2.6} fill={GOLD} stroke={OUT} strokeWidth={0.6} />
-      {!far && <path d="M-2.4,-3 Q-3,3 -2.6,7" stroke="rgba(255,255,255,0.4)" strokeWidth={1.2} fill="none" strokeLinecap="round" />}
+      <Limb w={9.6} w1={8.4} y0={-5} y1={14.5} fill={shade(TUNIC, 0.06 + k)} />
+      <path d="M-4.4,7.6 Q0,9.4 4.3,7.6 L4.2,10.6 Q0,12.2 -4.2,10.6 Z" fill={gold} stroke={OUT} strokeWidth={0.7} />
+      {!far && <path d="M-2.2,2.6 L-2.4,6.4" stroke={TUNIC_L} strokeWidth={1.3} strokeLinecap="round" />}
       <P n={`lowerArm${side}`} y={13}>
-        <Limb w={7.8} y0={-4.5} y1={15} fill={skin} />
-        <path d="M-3.9,7 H3.9 V12 Q0,14 -3.9,12 Z" fill={glove} stroke={OUT} strokeWidth={0.6} />
-        <rect x={-3.9} y={6} width={7.8} height={3.2} fill={shade(GOLD, far ? -0.25 : 0)} stroke={OUT} strokeWidth={0.6} />
+        <Limb w={8} w1={7.4} y0={-4.5} y1={15} fill={shade(SKIN, k * 0.6)} />
+        {/* leather bracer with a gold rim */}
+        <path d="M-4.5,3.6 Q0,5.2 4.5,3.6 L4.1,12.4 Q0,14 -4.1,12.4 Z" fill={glove} stroke={OUT} strokeWidth={0.9} strokeLinejoin="round" />
+        <path d="M1.4,4.8 L4.2,4.2 L3.8,12.2 L1.4,12.9 Z" fill="rgba(22,14,44,0.28)" />
+        <path d="M-4.6,2.8 Q0,4.4 4.6,2.8 L4.5,5 Q0,6.6 -4.5,5 Z" fill={gold} stroke={OUT} strokeWidth={0.6} />
+        <path d="M-2.6,8 L0.6,8.8 M-2.6,10.4 L0.6,11.2" stroke={shade(glove, 0.38)} strokeWidth={0.9} strokeLinecap="round" />
         <P n={`hand${side}`} y={14}>
-          {!far && (
-            <P n="sword" y={3}>
-              <polygon points="-4.5,-5 -3.9,-45 0,-52 3.9,-45 4.5,-5" fill="#e6eef8" {...ol} />
-              <path d="M0,-8 V-46" stroke="#aebbd0" strokeWidth={1.4} />
-              <path d="M-2.3,-9 L-2.2,-43" stroke="#fff" strokeWidth={1.1} strokeLinecap="round" />
-              <rect x={-9} y={-6.6} width={18} height={3.6} rx={1.6} fill={GOLD} {...ol} />
-              <circle cx={0} cy={-4.8} r={1.5} fill="#7fd8ff" stroke={OUT} strokeWidth={0.5} />
-              <rect x={-1.9} y={-3} width={3.8} height={10} rx={1.4} fill={BOOT} {...ol2} />
-              <circle cx={0} cy={9.4} r={2.1} fill={GOLD} {...ol2} />
-            </P>
-          )}
-          <circle cx={0} cy={2} r={4.7} fill={glove} {...ol} />
-          <ellipse cx={-2.2} cy={0.3} rx={1.5} ry={2.2} fill={shade(glove, 0.2)} />
+          {!far && <Sword />}
+          {/* a closed fist: palm, fingers, thumb */}
+          <path d="M-4.6,1.2 Q-4.8,-2.6 -0.6,-2.8 Q4.4,-2.8 4.8,1 Q5.2,5 2.4,6.4 Q-1,7.6 -3.4,5.8 Q-4.6,4.4 -4.6,1.2 Z" fill={glove} {...ol} />
+          <path d="M0.8,0.6 L4.4,0.4 M0.6,2.6 L4.6,2.7 M0.6,4.6 L3.8,4.9" stroke={shade(glove, -0.42)} strokeWidth={0.8} strokeLinecap="round" />
+          <path d="M-3.2,0.4 Q-2.6,-1.4 -0.6,-1.5" stroke={shade(glove, 0.36)} strokeWidth={1.2} fill="none" strokeLinecap="round" />
         </P>
       </P>
+      {/* shoulder guard: steel plates on the near arm, over the sleeve */}
+      {!far && (
+        <>
+          <path d="M-5.8,3.8 Q0,6.4 5.8,3.6 L5.6,0 H-5.8 Z" fill={STEEL_D} {...ol2} />
+          <path d="M-6.4,1.4 Q-7,-6.6 0,-7 Q7,-6.6 6.4,1.2 Q0,4 -6.4,1.4 Z" fill={STEEL} {...ol} />
+          <path d="M1.6,-6.4 Q6.4,-5.6 5.8,0.9 Q3.8,1.9 1.6,2.1 Q3.6,-2 1.6,-6.4 Z" fill={STEEL_D} opacity={0.75} />
+          <path d="M-5.9,0.2 Q0,2.8 5.9,0" stroke={GOLD} strokeWidth={1.5} fill="none" strokeLinecap="round" />
+          <path d="M-4.2,-2.4 Q-3.8,-5 -1.2,-5.4" stroke="#fff" strokeWidth={1.3} fill="none" strokeLinecap="round" />
+        </>
+      )}
     </P>
   );
 }
 
 function Leg({ side }: { side: 'R' | 'L' }) {
   const far = side === 'L';
-  const k = far ? -0.25 : 0;
+  const k = far ? -0.27 : 0;
+  const boot = shade(BOOT, k);
+  const gold = shade(GOLD, k);
   return (
     <P n={`thigh${side}`} x={far ? 5 : -4} y={2}>
-      <Limb w={10} y0={-5} y1={18.5} fill={shade(TROUSER, k)} />
+      <Limb w={11} w1={9.4} y0={-5.5} y1={18.8} fill={shade(TROUSER, k)} />
+      {!far && <path d="M-2.8,4 Q-2,8 -2.8,12" stroke={shade(TROUSER, 0.28)} strokeWidth={1.1} fill="none" strokeLinecap="round" />}
       <P n={`shin${side}`} y={16}>
-        <Limb w={9} y0={-4.5} y1={16.5} fill={shade(BOOT, k)} />
-        <rect x={-4.5} y={-3.6} width={9} height={3} fill={shade(GOLD, k)} stroke={OUT} strokeWidth={0.6} />
+        <Limb w={9.4} w1={8.4} y0={-4.7} y1={16.5} fill={boot} />
+        {/* folded boot cuff and a knee plate */}
+        <path d="M-5.6,1.6 Q0,4 5.6,1.6 L5,6.4 Q2.6,5.8 0.4,7.6 Q-2.4,5.8 -5,6.6 Z" fill={shade(BOOT, k + 0.2)} stroke={OUT} strokeWidth={0.9} strokeLinejoin="round" />
+        <path d="M-4,-3.6 Q0.6,-6 5,-3.4 Q5.6,0.6 1,3 Q-3.6,0.8 -4,-3.6 Z" fill={shade(STEEL, k)} {...ol2} />
+        <path d="M1.2,-4.6 Q4.6,-4 4.6,-2.8 Q4.6,0.4 1.1,2.2 Z" fill={shade(STEEL_D, k)} />
+        <path d="M-4.2,11 Q0,12.8 4.2,11 L4.2,13 Q0,14.8 -4.2,13 Z" fill={shade(BOOT, k - 0.35)} />
+        <rect x={0.2} y={10.8} width={3.2} height={3.4} rx={0.7} fill={gold} stroke={OUT} strokeWidth={0.6} />
         <P n={`foot${side}`} y={15}>
-          <path d="M-4.5,-4 L-4.5,1.5 Q-4.5,3 -3,3 L9,3 Q12.6,3 11.6,0 Q9.6,-1.8 5,-2.2 L4.5,-4 Z" fill={shade(BOOT, k - 0.05)} {...ol} />
-          <path d="M-4,2 H10.5" stroke={OUT} strokeWidth={1} opacity={0.6} />
+          <path d="M-4.6,-4 L-4.8,1.4 Q-4.8,3 -3.2,3 L9.2,3 Q12.9,3 12,-0.2 Q10.4,-2.8 5.4,-3 L4.4,-4.4 Z" fill={boot} {...ol} />
+          <path d="M6.6,-2.7 Q11,-2.4 11.8,0.4 Q9,1.2 6.2,0.8 Q7.4,-1 6.6,-2.7 Z" fill={shade(BOOT, k + 0.22)} />
+          <path d="M-4.4,1.8 H12" stroke="#23140c" strokeWidth={1.5} />
+          <path d="M-2.6,-2 Q1,-0.8 4,-1.6" stroke={shade(BOOT, k + 0.25)} strokeWidth={0.9} fill="none" strokeLinecap="round" />
         </P>
       </P>
     </P>
@@ -100,18 +150,21 @@ const stroke = { stroke: INKF, strokeWidth: 1.7, fill: 'none', strokeLinecap: 'r
 const brow = { stroke: '#5a2e12', strokeWidth: 1.2, strokeLinecap: 'round' as const };
 const mouthC = '#a24a2a';
 
-/** both open eyes: dark pupil, warm brown iris, upper lid line and catchlight */
+/** both open eyes: white, dark iris warming to amber below, heavy upper lash and two catchlights */
 function OpenEyes({ squint = false }: { squint?: boolean }) {
-  const ry = squint ? 2.7 : 3.9;
-  const cy = squint ? -8.6 : -9.2;
+  const ry = squint ? 2.8 : 4.3;
+  const cy = squint ? -8.5 : -9.2;
   return (
     <>
-      {[{ x: 2, rx: 2.8 }, { x: 12.6, rx: 2.4 }].map(({ x, rx }) => (
+      {[{ x: 2, rx: 3.3 }, { x: 12.5, rx: 2.8 }].map(({ x, rx }) => (
         <g key={x}>
-          <ellipse cx={x} cy={cy} rx={rx} ry={ry} fill={INKF} />
-          <ellipse cx={x + 0.2} cy={cy + ry * 0.45} rx={rx * 0.66} ry={ry * 0.42} fill="#8a4f2a" />
-          <circle cx={x - 0.8} cy={cy - ry * 0.4} r={squint ? 0.8 : 1.1} fill="#fff" />
-          <path d={`M${x - rx - 0.5},${cy - ry * 0.55} Q${x},${cy - ry * 1.4} ${x + rx + 0.4},${cy - ry * 0.55}`} stroke={INKF} strokeWidth={1.1} fill="none" strokeLinecap="round" />
+          <ellipse cx={x} cy={cy} rx={rx} ry={ry} fill="#fff" />
+          <ellipse cx={x + 0.5} cy={cy + 0.1} rx={rx * 0.8} ry={ry * 0.95} fill={INKF} />
+          <ellipse cx={x + 0.6} cy={cy + ry * 0.42} rx={rx * 0.58} ry={ry * 0.44} fill="#a35a28" />
+          <ellipse cx={x + 0.6} cy={cy + ry * 0.62} rx={rx * 0.34} ry={ry * 0.2} fill="#f0a552" />
+          <circle cx={x - 0.6} cy={cy - ry * 0.36} r={squint ? 0.85 : 1.25} fill="#fff" />
+          <circle cx={x + 1.6} cy={cy + ry * 0.3} r={0.55} fill="#fff" opacity={0.9} />
+          <path d={`M${x - rx - 0.5},${cy - ry * 0.3} Q${x - rx * 0.3},${cy - ry * 1.42} ${x + rx + 0.4},${cy - ry * 0.42}`} stroke={INKF} strokeWidth={1.25} fill="none" strokeLinecap="round" />
         </g>
       ))}
     </>
@@ -158,64 +211,90 @@ function Face({ face }: { face: FaceName }) {
   );
 }
 
+/**
+ * The hair is one piece on screen. hairLock (the spikes at the back) and hairTuft (the crest) still sway on their own joints,
+ * but each covers the outline under its root and its own outline is left open there, so no line separates them.
+ */
+const LOCK = 'M-1.1,-13 Q-10,-12.6 -18,-6.4 Q-11.6,-6 -8,-2.6 Q-12.6,1 -16,7.4 Q-9.4,5.6 -5.4,6.4 Q-6.6,11 -5.4,17 Q-1.2,14.6 1.1,10.5';
+const CREST = 'M8.4,-2.4 Q3,-9 -8,-13 Q-5.8,-8.4 -6.6,-5.2 Q-12,-7.6 -19,-6.4 Q-14.8,-3 -14,1.7';
+const FRINGE = 'M-9.8,-7 Q-11,-15 -7,-23.6 Q-3.4,-18.2 4,-16.8 Q1.6,-20.6 2.4,-24.8 Q6.4,-19.2 13,-17.9 Q10.8,-21.4 11.4,-25 Q15,-19.6 21.2,-15.6';
+const CROWN = 'A20.2,18.5 0 0 0 -16.1,-28';
+
 function Head({ face }: { face: FaceName }) {
   return (
     <P n="head" x={1} y={-26}>
-      {/* back hair and the swinging side lock */}
-      <ellipse cx={-2} cy={-17} rx={19.5} ry={18.5} fill={HAIR} {...ol} />
+      <ellipse cx={0.5} cy={-17.5} rx={20.2} ry={18.5} fill={HAIR} {...ol} />
       <P n="hairLock" x={-15} y={-15}>
-        <path d="M3,-6 Q-8,-6 -12,5 Q-7,4 -9,14 Q-1,10 6,5 Z" fill={HAIR} {...ol} />
-        <path d="M-3,-1 Q-6,3 -7,8" stroke="#a15a2c" strokeWidth={1} fill="none" strokeLinecap="round" />
+        <path d={`${LOCK} L8,8 L8,-10 Z`} fill={HAIR} />
+        <path d={LOCK} fill="none" {...ol} />
+        <path d="M-6,-8.6 Q-10,-8 -13,-6.2 M-5.4,2 Q-9,3 -11.6,4.8" stroke={HAIR_L} strokeWidth={1.2} fill="none" strokeLinecap="round" />
       </P>
       {/* face */}
-      <path d="M-11.6,-13 Q-12,-25 4,-26 Q19.4,-25 19.6,-12 Q19.6,-5 15.2,-0.6 Q11,3.4 7.4,3.4 Q0.5,3.2 -5.5,-1.4 Q-11.2,-6 -11.6,-13 Z" fill={SKIN} {...ol} />
-      {/* soft shade under the fringe and along the jaw */}
-      <path d="M-10.6,-12 Q-10.4,-6 -5,-2 Q1,2.4 7.4,2.6 Q3,0.6 -1.6,-2.6 Q-7.4,-6.6 -8,-14 Z" fill="#eda877" opacity={0.75} />
-      <path d="M-9.5,-15 Q-2,-11.5 5,-13.6 Q12,-12.4 18.6,-15 L18,-22 H-9 Z" fill="#eda877" opacity={0.55} />
-      <circle cx={-10} cy={-8.6} r={3} fill={SKIN} {...ol2} />
-      <path d="M-11,-9.4 Q-9.4,-10 -9.2,-7.6" stroke="#c9804f" strokeWidth={0.8} fill="none" strokeLinecap="round" />
-      {/* nose: on the same centre line as the eyes and mouth (x = FACE_X) */}
-      <path d={`M${FACE_X + 0.7},-6.4 Q${FACE_X + 2},-4.9 ${FACE_X + 0.3},-4.6`} stroke="#c9804f" strokeWidth={0.9} fill="none" strokeLinecap="round" />
-      {/* cheeks */}
-      <ellipse cx={-1.2} cy={-3.8} rx={2.4} ry={1.3} fill="#ff9a8a" opacity={0.6} />
-      <ellipse cx={15} cy={-4} rx={1.9} ry={1.2} fill="#ff9a8a" opacity={0.6} />
-      {/* fringe */}
-      <path d="M-19,-15 Q-21,-34 0,-34.5 Q19,-34 19.6,-15 Q16.5,-21 13.5,-24 L10.5,-15.5 L6.5,-24 L2.5,-14.5 L-3,-25 L-7,-14 L-12,-23 Q-16,-19 -19,-15 Z" fill={HAIR} {...ol} />
-      <path d="M-14,-28 Q-8,-33 2,-32.5" stroke="#a15a2c" strokeWidth={1.3} fill="none" strokeLinecap="round" />
-      <path d="M-9,-30 Q-13.5,-25 -14,-20 M4,-32 Q11,-31 15,-25 M-2,-30.5 Q-3.5,-27.5 -3.2,-25" stroke="#a15a2c" strokeWidth={1.1} fill="none" strokeLinecap="round" opacity={0.85} />
+      <path d="M-11.6,-13 Q-12,-25 4,-26 Q19.4,-25 19.6,-12 Q19.6,-5 15.4,-0.8 Q11.4,3.5 7.6,3.5 Q0.5,3.2 -5.5,-1.4 Q-11.2,-6 -11.6,-13 Z" fill={SKIN} {...ol} />
+      <path d="M-10.8,-13 Q-10.6,-6 -5,-2 Q1,2.5 7.6,2.7 Q3,0.4 -1.8,-3.2 Q-7,-7.6 -6.6,-14 Z" fill={SKIN_D} opacity={0.6} />
+      {/* shadow the fringe throws on the forehead */}
+      <path d="M-9,-8 Q-9,-14 -6,-21 Q-2,-16 5,-15 Q3.6,-18.6 3.6,-22 Q8,-17.2 14,-16.2 Q12.4,-19 12.4,-22 Q15.6,-17.6 19,-14.6 L18,-25 H-9 Z" fill={SKIN_D} opacity={0.6} />
+      <path d={`M${FACE_X + 0.8},-6.2 Q${FACE_X + 2.1},-4.8 ${FACE_X + 0.3},-4.5`} stroke="#c9804f" strokeWidth={0.9} fill="none" strokeLinecap="round" />
+      <ellipse cx={-1.4} cy={-3.7} rx={2.4} ry={1.3} fill="#ff9a8a" opacity={0.6} />
+      <ellipse cx={15.2} cy={-4} rx={1.9} ry={1.2} fill="#ff9a8a" opacity={0.6} />
+      {/* crown and swept fringe: the outline stops where it meets the back hair */}
+      <path d={`${FRINGE} ${CROWN} L-15,-13 Z`} fill={HAIR} />
+      <path d={`${FRINGE} ${CROWN}`} fill="none" {...ol} />
+      <path d="M-12.6,-8.6 Q-13.6,-4.8 -9.4,-5 Q-7.2,-5.6 -7.6,-9 Q-8.4,-12 -11,-11.4 Q-12.4,-10.8 -12.6,-8.6 Z" fill={SKIN} {...ol2} />
+      <path d="M-11,-9.2 Q-9.2,-9.8 -9.2,-7.2" stroke="#c9804f" strokeWidth={0.8} fill="none" strokeLinecap="round" />
       <P n="hairTuft" x={1} y={-33}>
-        <path d="M-3.5,2 Q-9,-6 -2,-13 Q-1.5,-6 4.5,-9.5 Q4.5,-3 3,2 Z" fill={HAIR} {...ol} />
+        <path d={`${CREST} L-9,7 L4,6 Z`} fill={HAIR} />
+        <path d={CREST} fill="none" {...ol} />
       </P>
+      {/* one soft shine across the crown */}
+      <path d="M-8.6,-27.4 Q0,-33.4 12.6,-30 Q2,-30.2 -8.6,-27.4 Z" fill={HAIR_L} stroke={HAIR_L} strokeWidth={1} strokeLinejoin="round" />
       <Face face={face} />
     </P>
   );
 }
+
+/** The cape is one cloth: both halves are round at the hidden joint, so it bends there without a line or a gap. */
+const CAPE_HEM = 'M-13,0 Q-14.4,9 -14.8,20.6 Q-7,23.6 0,21 Q7.6,18.4 15,20 Q13.8,9 13,0';
 
 function Torso({ face }: { face: FaceName }) {
   return (
     <P n="torso" y={-2}>
       {/* cape hangs behind everything */}
       <P n="cape" x={-3} y={-23}>
-        <path d="M6,-3 Q-6,-6 -13,2 Q-19,13 -19,24 L6,24 Q8,10 6,-3 Z" fill={CAPE} {...ol} />
-        <path d="M-13,2 Q-19,13 -19,24 L-11,24 Q-12,12 -9,3 Z" fill="#a22822" />
-        <path d="M-3,-3 Q-12,-3 -15,5" stroke="rgba(255,255,255,0.38)" strokeWidth={1.3} fill="none" strokeLinecap="round" />
+        <path d="M6,-3 Q-6,-6 -12.6,2 Q-20,11 -20,22 A13,13 0 0 0 6,22 Q8,10 6,-3 Z" fill={CAPE} {...ol} />
+        <path d="M-4,-3.2 Q-11.4,-1.6 -14.6,7" stroke={CAPE_L} strokeWidth={1.4} fill="none" strokeLinecap="round" />
         <P n="capeTail" x={-7} y={22}>
-          <path d="M-12,-3 L12,-3 Q13.5,8 14.5,17 L9.5,14 L5,22 L0.5,15.5 L-3.5,23 L-8,15 L-13.5,18.5 Q-13,7 -12,-3 Z" fill={CAPE} {...ol} />
-          <path d="M-12,-3 L-5,-3 Q-6,8 -5.5,16 L-8,15 L-13.5,18.5 Q-13,7 -12,-3 Z" fill="#a22822" />
+          <path d={`${CAPE_HEM} L12.3,0 A12.3,12.3 0 0 0 -12.3,0 Z`} fill={CAPE} />
+          <path d="M-4.6,4 Q-5.6,13 -5.4,21.6 Q-2.6,21.6 -0.4,20.6 Q-2.4,12 -4.6,4 Z M6.4,5 Q6.2,12 7.4,19 Q9.2,18.8 11,18.9 Q8.4,12 6.4,5 Z" fill={CAPE_D} opacity={0.75} />
+          <path d={CAPE_HEM} fill="none" {...ol} />
         </P>
       </P>
       <Arm side="L" />
-      {/* neck, tunic, trim */}
-      <rect x={-2.5} y={-31} width={7} height={9} rx={2} fill={shade(SKIN, -0.1)} {...ol2} />
-      <path d="M-11,9 L-12,-16 Q-12,-24 -5,-25 L7,-25 Q13,-24 12.5,-16 L12,9 Z" fill={TUNIC} {...ol} />
-      <path d="M3.5,-25 L7,-25 Q13,-24 12.5,-16 L12,9 L3.5,9 Z" fill={TUNIC_D} />
-      <path d="M-9.5,-16 Q-9.5,-21 -5,-23" stroke="rgba(255,255,255,0.4)" strokeWidth={1.3} fill="none" strokeLinecap="round" />
-      <path d="M-5.5,-25 L1.5,-15 L9,-25" stroke={GOLD} strokeWidth={2.2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
-      <path d="M-8,-5 Q-7,-9 -8.4,-12 M9.4,-5.4 Q8,-9 9.2,-13" stroke="rgba(14,24,66,0.45)" strokeWidth={1.1} fill="none" strokeLinecap="round" />
-      <path d="M-11.4,1.6 H11.6 L11.8,3.6 H-11.3 Z" fill="rgba(14,24,66,0.3)" />
-      <rect x={-12} y={-4} width={24} height={5} fill={GOLD} stroke={OUT} strokeWidth={0.9} />
-      <rect x={0.4} y={-4.6} width={5.6} height={6.2} rx={1.2} fill="#ffe27a" stroke={OUT} strokeWidth={0.7} />
-      <rect x={-12} y={6} width={24} height={3} fill={GOLD} />
+      <rect x={-2.5} y={-31} width={7} height={9} rx={2} fill={SKIN_D} {...ol2} />
+      {/* tunic with a split skirt */}
+      <path d="M-11.4,2 L-12,-16 Q-12,-24 -5,-25 L7,-25 Q13,-24 12.5,-16 L12,2 L13,11 Q0,14 -12.6,11 Z" fill={TUNIC} {...ol} />
+      <path d="M5,-24.4 L7,-24.4 Q12.4,-23.4 11.9,-16 L11.4,2 L12.3,10.5 Q8,11.9 3.6,12.3 L3.6,2 Q6.6,-10 5,-24.4 Z" fill={TUNIC_D} />
+      <path d="M-12.2,8.4 Q0,11.4 12.6,8.4" stroke={GOLD} strokeWidth={1.7} fill="none" />
+      <path d="M-10,-14 Q-10,-21 -5.4,-23 M-8.6,3 Q-9.6,5.4 -10,7.4" stroke={TUNIC_L} strokeWidth={1.4} fill="none" strokeLinecap="round" />
+      <path d="M-7.6,-6 Q-6.8,-9 -8,-12 M9,-6 Q7.8,-9 8.8,-13 M-4,2.6 L-4.8,7.6 M8,2.6 L8.6,7.4" stroke="rgba(12,22,66,0.5)" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+      {/* leather strap across the chest */}
+      <path d="M-11.4,-18.4 L-8.6,-22.6 L11.8,-6.4 L11.7,-2.6 Z" fill={BOOT} {...ol2} />
+      <path d="M-8.6,-20.4 L10.4,-5.4" stroke="#a9744a" strokeWidth={0.9} strokeDasharray="1.8 1.6" />
+      {/* cape collar and its clasp */}
+      <path d="M-8.6,-24.4 Q-4,-28.6 1,-27.4 Q6.4,-28.6 10,-24 L6.4,-18.8 Q1.6,-15.8 -4,-19.6 Z" fill={CAPE} {...ol} />
+      <path d="M3.6,-26.8 Q7.4,-26.8 9.2,-24 L6,-19.4 Q4.4,-18.2 2.6,-17.9 Q5.6,-22 3.6,-26.8 Z" fill={CAPE_D} />
+      <path d="M-6.6,-24.2 Q-3.6,-26.4 -0.4,-26" stroke={CAPE_L} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+      <circle cx={1.6} cy={-18.4} r={2.9} fill={GOLD} {...ol2} />
+      <circle cx={1.6} cy={-18.4} r={1.3} fill="#4fc3ff" stroke={OUT} strokeWidth={0.4} />
+      {/* belt, buckle, pouch */}
+      <path d="M-12,-4 Q0,-2.4 12.2,-4 L12.2,1.2 Q0,2.8 -12,1.2 Z" fill={BOOT} {...ol2} />
+      <path d="M-11.4,-2.9 Q0,-1.3 11.6,-2.9" stroke="#a9744a" strokeWidth={0.8} fill="none" />
+      <rect x={0} y={-4.6} width={6.6} height={7} rx={1.4} fill={GOLD} {...ol2} />
+      <rect x={1.8} y={-2.8} width={3} height={3.4} rx={0.6} fill={BOOT} />
+      <path d="M0.9,-3.4 H4" stroke={GOLD_L} strokeWidth={0.8} strokeLinecap="round" />
+      <path d="M-9.6,-1.4 H-3.4 V4 Q-6.5,6 -9.6,4 Z" fill={shade(BOOT, 0.14)} {...ol2} />
+      <path d="M-9.8,-1.6 H-3.2 V1 Q-6.5,3 -9.8,1 Z" fill={shade(BOOT, -0.1)} stroke={OUT} strokeWidth={0.7} />
+      <circle cx={-6.5} cy={1.6} r={0.8} fill={GOLD_L} />
       <Head face={face} />
       <Arm side="R" />
     </P>

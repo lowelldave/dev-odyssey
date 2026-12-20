@@ -24,7 +24,7 @@ import {
   weakKey,
 } from '../../lib/game';
 import { useReducedMotion } from '../../lib/motion';
-import { sfx } from '../../lib/sound';
+import { battleSfx, sfx } from '../../lib/sound';
 import { useNow } from '../../lib/useNow';
 import { mpNow, useStore } from '../../store';
 import type { Island, Quest, QuizCheckpoint } from '../../types';
@@ -33,6 +33,7 @@ import { InnPrompt } from '../Celebration';
 import CommandMenu, { type CommandItem } from '../ui/CommandMenu';
 import DefeatModal from './DefeatModal';
 import InlineText from '../ui/InlineText';
+import { landmarkOf } from '../Overworld';
 import BattleStage from './BattleStage';
 import { attackFor } from './fx/attacks';
 import { type BarsApi, type BattleFxApi, type EffectId, type PlayOpts, useBattleFx } from './useBattleFx';
@@ -206,6 +207,8 @@ export default function BattleQuiz({
   const monsterHp = monsterHpLeft(rules, n, need, correct, crits);
   // after a pass the monster is gone: the finishing blow plays on every win, so the bar is never empty before it
   const monsterShown = phase === 'won' || (phase === 'trained' && trainedPassed) ? 0 : monsterHp;
+  // the bar is down to its last point and the pass is certain: the hero may end the fight before the last question
+  const finishReady = (right: number, hpLeft: number) => right >= need && hpLeft <= 1;
   const charged = chargedAt.includes(idx);
   const chargeText = `Charging! A miss here hits for ${rules.damage.max}.`;
 
@@ -297,8 +300,10 @@ export default function BattleQuiz({
     });
   };
   /** the engine is silent under reduced motion, so the old cue plays instead */
-  const cue = (name: 'hit' | 'hurt' | 'deflect' | 'potion') => {
-    if (reduced && fxApi.current?.status === 'ready') sfx(name);
+  const cue = (name: 'hit' | 'crit' | 'finish' | 'hurt' | 'deflect' | 'potion') => {
+    if (!reduced || fxApi.current?.status !== 'ready') return;
+    if (name === 'crit' || name === 'finish') battleSfx('hit', { weight: name === 'crit' ? 'heavy' : 'final' });
+    else sfx(name);
   };
 
   // leaving the page mid-battle: close it without recording anything (HP already lost stays lost);
@@ -599,10 +604,10 @@ export default function BattleQuiz({
       setCrits(critsNow);
       setCorrect((c) => c + 1);
       setLastHit({ crit, weakCrit, broken, shown: dealt });
-      cue('hit');
+      cue(crit ? 'crit' : 'hit');
       void runFx(crit ? 'heroCrit' : 'heroNormal', { amount: dealt, monsterTo: hpAfter, weak: weakCrit, breaksCharge: broken }, { monster: { from: from.monster, text: hpAfter } });
       setAnnounce(
-        `Question ${total} of ${n}. ${crit ? (weakCrit ? 'Critical hit! Weak spot conquered. ' : `Critical hit! The ${foe.name} takes ${dealt} damage. `) : 'Correct! '}${broken ? 'You broke its charge. ' : ''}${foe.name} HP ${hpAfter} of ${rules.monsterHp}.${!aided && !crit && comboNow > 0 ? ` Combo ${comboNow} of ${COMBO_LENGTH}.` : ''}`,
+        `Question ${total} of ${n}. ${crit ? (weakCrit ? 'Critical hit! Weak spot conquered. ' : `Critical hit! The ${foe.name} takes ${dealt} damage. `) : 'Correct! '}${broken ? 'You broke its charge. ' : ''}${foe.name} HP ${hpAfter} of ${rules.monsterHp}.${!aided && !crit && comboNow > 0 ? ` Combo ${comboNow} of ${COMBO_LENGTH}.` : ''}${total < n && finishReady(correct + 1, hpAfter) ? ' Finishing blow ready: press F to end the battle.' : ''}`,
       );
       setPhase('resolved');
       return;
@@ -670,7 +675,11 @@ export default function BattleQuiz({
       );
       return;
     }
-    // all answered and still standing
+    endFight();
+  };
+
+  /** Every question is answered, or the hero ends it early. Questions left out count as not answered right: no flawless bonus. */
+  const endFight = () => {
     const score = quizScore(correct, drawn.length);
     const passed = quizPasses(correct, drawn.length, rules.passPercent);
     if (training) {
@@ -679,6 +688,7 @@ export default function BattleQuiz({
       sfx('confirm');
       if (passed) {
         setTrainedPassed(true);
+        cue('finish');
         void runFx('finish', { amount: dmgPerHit, monsterTo: 0 }, { monster: { from: shown('monster'), text: 0 } });
       }
       setFinishScore(score);
@@ -712,11 +722,34 @@ export default function BattleQuiz({
       setGoldWon(completeQuest(island.id, quest.id, { score, perfect: pendingPerfect.current }));
     };
     pendingComplete.current = window.setTimeout(finishWin, 6000);
+    cue('finish');
     const blow = runFx('finish', { amount: dmgPerHit, monsterTo: 0 }, { monster: { from: monsterFrom, text: 0 } });
     // under reduced motion nothing waits: the still version of the blow shows while the victory panel opens
     if (reduced) finishWin();
     else void blow.then(finishWin);
   };
+
+  const lastDone = phase === 'resolved' && idx + 1 >= drawn.length; // "Finish battle" does the same there
+  // not while a hit is still landing: the button follows the bar the player sees
+  const canFinish = (phase === 'asking' || phase === 'resolved') && !lastDone && !fleeAsk && !introing && !held.monster && finishReady(correct, monsterHp);
+  const finishNow = () => {
+    if (!canFinish) return;
+    fxApi.current?.cancel();
+    endFight();
+  };
+  const finishNowRef = useRef(finishNow);
+  finishNowRef.current = finishNow;
+  // F strikes the finishing blow while its button shows
+  useEffect(() => {
+    if (!canFinish) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'f' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || useStore.getState().celebration) return;
+      e.preventDefault();
+      finishNowRef.current();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [canFinish]);
 
   const closeDefeat = () => {
     endBattle(); // wakes the hero at 25 HP; regeneration continues from there
@@ -770,7 +803,6 @@ export default function BattleQuiz({
     if (idx === 0) return;
     showQuestion();
   }, [idx]);
-  const backdrop = foe.boss ? 'lair' : island.region;
 
   const menuItems: CommandItem[] = useMemo(() => {
     if (!q) return [];
@@ -793,7 +825,7 @@ export default function BattleQuiz({
         {announce}
       </p>
       <div className="battle-pin">
-        <BattleStage ref={fx.stageRef} backdrop={backdrop} family={foe.family} boss={foe.boss} color={island.color} />
+        <BattleStage ref={fx.stageRef} place={landmarkOf(island)} family={foe.family} boss={foe.boss} color={island.color} />
         {/* hero on the left and the enemy on the right, above where each stands */}
         <div className="vitals">
           {/* out of the way of the hero's close-up in the finishing blow */}
@@ -807,6 +839,15 @@ export default function BattleQuiz({
             <Vital kind="monster" name={foe.name} label={`${foe.name} HP`} value={held.monster?.b ?? monsterShown} text={held.monster?.t} max={rules.monsterHp} />
           </div>
         </div>
+        {canFinish && (
+          <button className="finish-now" onClick={finishNow} aria-keyshortcuts="F" data-sfx="none">
+            <span>
+              Finishing blow <kbd className="kbd kbd-desk">F</kbd>
+            </span>
+            {/* a first clear without a miss: ending now gives up the bonus */}
+            {!training && !alreadyDone && correct === results.length && <small>or fight on for the flawless bonus</small>}
+          </button>
+        )}
       </div>
 
       <div className="battle-body">
@@ -1002,7 +1043,7 @@ export default function BattleQuiz({
       {phase === 'won' && (
         <div className="result pass" role="status">
           <strong>
-            {foe.boss ? `🐉 ${foe.name} defeated!` : '⚔️ Trial won!'} {correct}/{total} correct ({finishScore}%)
+            {foe.boss ? `🐉 ${foe.name} defeated!` : '⚔️ Trial won!'} {correct}/{total} correct ({finishScore}%){results.length < total && ', finished early'}
           </strong>
           <div className="btn-row">
             <Link className="btn btn-primary" to={next.href} data-sfx="confirm">

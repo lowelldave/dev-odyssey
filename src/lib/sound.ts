@@ -1,5 +1,5 @@
 import { useStore } from '../store';
-import { scheduleCut, scheduleSwing, type SlashDir, type SlashWeight } from './slashsynth';
+import { schedulePunch, scheduleSlash, scheduleWhoosh, type SlashDir, type SlashWeight } from './slashsynth';
 
 /**
  * Tiny RPG-style sound effects synthesised with the Web Audio API.
@@ -133,11 +133,7 @@ const SOUNDS: Record<Sfx, () => void> = {
     ]),
   cursor: () => play([{ freq: 1100, dur: 0.03, vol: 0.06, type: 'square' }]),
   // a sword landing
-  hit: () =>
-    play([
-      { freq: 180, dur: 0.1, vol: 0.14, type: 'sawtooth', to: 70 },
-      { freq: 900, dur: 0.05, vol: 0.08, type: 'square', to: 400 },
-    ]),
+  hit: () => battleSfx('hit'),
   // the hero is struck
   hurt: () =>
     play([
@@ -216,7 +212,7 @@ const SOUNDS: Record<Sfx, () => void> = {
 /* Battle effects (src/components/battle/fx). Approved in the animation preview. */
 /* ------------------------------------------------------------------ */
 
-/** the sounds the battle effects ask for. hit, hurt, deflect and potion are the same sounds as the Sfx entries above. */
+/** the sounds the battle effects ask for. hurt, deflect and potion are the same sounds as the Sfx entries above. */
 export type BattleSound =
   | 'hit'
   | 'hurt'
@@ -288,13 +284,14 @@ const BATTLE_NOTES: Partial<Record<BattleSound, Note[]>> = {
 };
 
 /**
- * One battle sound. Respects the sound setting like every other sound. The hero's sword uses voice A (whoosh on the swing,
- * crisp cut with a metallic ring on the impact). Never throws.
+ * One battle sound. Respects the sound setting like every other sound. Never throws.
+ * The hero's sword: `swing` starts with the swing and is loudest `len` later, on the impact; `cut` is the punch a big blow
+ * adds there; `hit` is a whole blow at once, for the places without a swing to follow.
  */
 export function battleSfx(name: BattleSound, opts?: BattleSoundOpts): void {
   try {
     if (!useStore.getState().sound) return;
-    if (name === 'hit' || name === 'hurt' || name === 'deflect' || name === 'potion') {
+    if (name === 'hurt' || name === 'deflect' || name === 'potion') {
       SOUNDS[name]();
       return;
     }
@@ -303,9 +300,12 @@ export function battleSfx(name: BattleSound, opts?: BattleSoundOpts): void {
     const t = ac.currentTime + 0.005;
     const dir = opts?.dir ?? 'down';
     const weight = opts?.weight ?? 'light';
-    if (name === 'swing') scheduleSwing(ac, master, t, { variant: 'A', dir, weight, len: opts?.len ?? 0.13 });
-    else if (name === 'cut') scheduleCut(ac, master, t, { variant: 'A', dir, weight });
-    else if (name === 'swish') scheduleSwing(ac, master, t, { variant: 'A', dir, weight: 'heavy', len: opts?.len ?? 0.25 });
+    if (name === 'swing') scheduleSlash(ac, master, t + (opts?.len ?? 0.13), { dir, weight });
+    else if (name === 'cut') schedulePunch(ac, master, t, weight);
+    else if (name === 'hit') {
+      scheduleSlash(ac, master, t + 0.04, { dir, weight });
+      schedulePunch(ac, master, t + 0.04, weight);
+    } else if (name === 'swish') scheduleWhoosh(ac, master, t, { dir, len: opts?.len ?? 0.25 });
     else if (BATTLE_NOTES[name]) play(BATTLE_NOTES[name]!);
   } catch {
     /* audio is a nicety; never let it break the app */

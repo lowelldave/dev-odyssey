@@ -1,5 +1,7 @@
 import { forwardRef, memo } from 'react';
-import { BattleBackdrop, PotionIcon, ShieldAura, ShieldIcon, type BackdropKind } from '../art';
+import { PotionIcon, ShieldAura, ShieldIcon } from '../art';
+import type { Landmark } from '../Overworld';
+import { Backdrop } from './Backdrop';
 import { BattleHero } from './models/BattleHero';
 import { BattleMonster } from './models/BattleMonster';
 import FxDefs from './fx/FxDefs';
@@ -10,7 +12,8 @@ import type { Family } from './fx/types';
 const StandingHero = memo(BattleHero);
 
 export interface BattleStageProps {
-  backdrop: BackdropKind;
+  /** the kind of area the fight takes place in: its painted picture is the backdrop */
+  place: Landmark;
   family: Family;
   boss: boolean;
   /** the area colour (island.color); the monster model shades it itself */
@@ -29,13 +32,13 @@ export interface BattleStageProps {
  *
  * The `data-fx` attributes are the contract with `collectRefs` in fx/refs.ts.
  */
-function BattleStageImpl({ backdrop, family, boss, color, className }: BattleStageProps, ref: React.ForwardedRef<HTMLDivElement>) {
+function BattleStageImpl({ place, family, boss, color, className }: BattleStageProps, ref: React.ForwardedRef<HTMLDivElement>) {
   const variant = `${family}-${boss ? 'boss' : 'minion'}`;
   return (
     <div ref={ref} className={`jr-battle-stage battle-stage${className ? ` ${className}` : ''}`} data-fx="stage" aria-hidden="true">
       <div className="gx-cam" data-fx="cam">
         <div className="gx-shake" data-fx="shake">
-          <BattleBackdrop kind={backdrop} />
+          <Backdrop place={place} boss={boss} />
           <div className="gx-dim" data-fx="dim" />
           <svg className="battle-svg" viewBox="0 0 300 150" preserveAspectRatio="xMidYMax meet" data-fx="svg">
             <FxDefs />

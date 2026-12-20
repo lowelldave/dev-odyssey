@@ -575,7 +575,7 @@ export function finish(c: FxContext, o: PlayOpts): TL {
   tl.to(mon, { x: 0, duration: 0.02 }, 1.43);
   star(c, tl, T.drop - 0.17, { x: HERO.x + dx - 42, y: 46, size: 18, color: C.goldPale, dur: 0.2, spin: 45 });
   // 1470-1600 down with everything: impact 3, a long freeze
-  tl.call(() => c.sound('swing', { dir: 'down', weight: 'huge', len: T.hit3 - T.drop }), [], T.drop);
+  tl.call(() => c.sound('swing', { dir: 'down', weight: 'final', len: T.hit3 - T.drop }), [], T.drop);
   swing(tl, c, A, T.drop, T.hit3 - T.drop);
   // the camera pulls back with the blow, so the number above a tall boss is not cut off
   tl.to(c.refs.cam, { scale: 1.02, duration: T.hit3 - T.drop, ease: 'power2.in' }, T.drop);
@@ -585,7 +585,7 @@ export function finish(c: FxContext, o: PlayOpts): TL {
   monsterHit(c, tl, { ...o, monsterTo: o.monsterTo ?? 0 }, o.amount ?? 10, T.hit3);
   hitStop(c, tl, T.hit3, T.stop3 * 1000);
   tl.call(() => {
-    c.sound('cut', { dir: 'down', weight: 'huge' });
+    c.sound('cut', { dir: 'down', weight: 'final' });
     setActorFace(c.mon, 'hurt');
     c.pop(String(o.amount ?? 10), monNum(c.family, c.boss), { kind: 'crit', big: true, life: 0.12 });
   }, [], T.hit3);
@@ -648,7 +648,7 @@ export function monHit(c: FxContext): TL {
   prime(c);
   const mf = monFront(c.family, c.boss);
   tl.call(() => {
-    c.sound('cut', { dir: 'down', weight: 'light' });
+    c.sound('hit', { dir: 'down', weight: 'light' });
     c.burst({ x: mf.x, y: mf.y, count: 7, kind: 'spark', color: ['#ffffff', C.gold], speed: [100, 230], angle: [-110, 70], life: [0.18, 0.3], size: [3, 5], gravity: 120 });
   }, [], 0.05);
   hitStop(c, tl, 0.05, 50);
