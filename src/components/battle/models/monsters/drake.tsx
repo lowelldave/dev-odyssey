@@ -3,8 +3,9 @@
  * Boss adds a second pair of horns, back spikes, gold chest armour, wing claws and a tail blade.
  * Tree: root > body > neckA > neckB > head > jaw
  *                   > wingN > wingNTip ; wingF > wingFTip
- *                   > foreNU > foreNL ; foreFU > foreFL ; hindNU > hindNL ; hindFU > hindFL
  *                   > tail1 > tail2 > tail3 > tail4
+ *            > foreNU > foreNL ; foreFU > foreFL ; hindNU > hindNL ; hindFU > hindFL
+ * The legs stand on the root, not on the body: the body breathes and leans above them and the feet stay flat on the ground.
  * Conventions: neck/head stand up: negative leans FORWARD (left). jaw: negative OPENS. Legs hang: positive swings FORWARD (left).
  * Wings: positive swings the arm BACK and down (folds). wingTip: positive folds the tip back along the body.
  * Tail parts point right (+x) at 0: positive bends DOWN, negative curls up.
@@ -40,16 +41,22 @@ function Wing({ side, p, boss }: { side: 'N' | 'F'; p: Pal; boss: boolean }) {
   );
 }
 
+/** resting angles of the legs: upper, lower. Each foot is drawn turned back by their sum, so its sole is level. */
+const FORE = [-14, 20];
+const HIND = [14, -24];
+
 function ForeLeg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
   const far = side === 'F';
   const c = far ? p.dk : p.c;
   return (
-    <P n={`fore${side}U`} x={far ? -11 : -19} y={9}>
-      <Limb w0={13} w1={9} len={11} fill={c} shade={far ? p.dd : p.dk} hi={far ? undefined : p.lt} belly={0.6} first={far} />
-      <P n={`fore${side}L`} y={11}>
-        <Limb w0={9} w1={7.4} len={9} fill={c} shade={far ? p.dd : p.dk} cap={false} />
-        <path d="M4.4,6.4 Q6.4,12.6 4,13.4 H-9 Q-12.4,12.8 -10.4,9.8 Q-6,8.6 -4,5.8 Q0,7.6 4.4,6.4Z" fill={far ? p.dk : p.md} {...ol} />
-        {claws([-9.4, -5, -0.6], 13.6, BONE, 3)}
+    <P n={`fore${side}U`} x={far ? -10 : -19.6} y={far ? -30 : -28.2}>
+      <Limb w0={13} w1={9} len={13} fill={c} shade={far ? p.dd : p.dk} hi={far ? undefined : p.lt} belly={0.6} first={far} />
+      <P n={`fore${side}L`} y={13}>
+        <Limb w0={9} w1={7.4} len={11} fill={c} shade={far ? p.dd : p.dk} cap={false} />
+        <g transform={`translate(0 10) rotate(${-(FORE[0] + FORE[1])})`}>
+          <path d="M4.4,-1.6 Q6.4,4.6 4,5.4 H-9 Q-12.4,4.8 -10.4,1.8 Q-6,0.6 -4,-2.2 Q0,-0.4 4.4,-1.6Z" fill={far ? p.dk : p.md} {...ol} />
+          {claws([-9.4, -5, -0.6], 5.6, BONE, 3)}
+        </g>
       </P>
     </P>
   );
@@ -59,15 +66,17 @@ function HindLeg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
   const far = side === 'F';
   const c = far ? p.dk : p.c;
   return (
-    <P n={`hind${side}U`} x={far ? 12 : 8} y={9}>
+    <P n={`hind${side}U`} x={far ? 19 : 12.5} y={far ? -28.9 : -27.1}>
       <path d="M-8,-8 Q-12,3 -5,15 Q0,19 5,15 Q13,6 10,-6 Q2,-14 -8,-8Z" fill={c} {...ol} />
       <path d="M2,-10.4 Q9,-9 10,-6 Q13,6 5,15 Q2,17.4 0,17 Q8,4 2,-10.4Z" fill={far ? p.dd : p.dk} opacity={0.5} />
       {!far && <path d="M-6.6,-5 Q-9,2 -5.6,9" stroke={p.lt} strokeWidth={1.6} fill="none" strokeLinecap="round" />}
       {!far && <path d="M-2,-4 q2.6,2.4 5.2,0 M3,1 q2.4,2.2 4.8,0 M-3,4 q2.6,2.4 5.2,0" stroke={p.dk} strokeWidth={1.1} fill="none" strokeLinecap="round" />}
       <P n={`hind${side}L`} y={13}>
         <Limb w0={10} w1={7.6} len={10} fill={c} shade={far ? p.dd : p.dk} cap={false} />
-        <path d="M4.8,7 Q7,13.4 4.6,14.4 H-12 Q-15,13.6 -12.6,10.6 Q-7,9.6 -4.4,6.4 Q0,8.6 4.8,7Z" fill={far ? p.dk : p.md} {...ol} />
-        {claws([-11.6, -7, -2.4], 14.6, BONE, 3.2)}
+        <g transform={`translate(0 8) rotate(${-(HIND[0] + HIND[1])})`}>
+          <path d="M4.8,-1 Q7,5.4 4.6,6.4 H-12 Q-15,5.6 -12.6,2.6 Q-7,1.6 -4.4,-1.6 Q0,0.6 4.8,-1Z" fill={far ? p.dk : p.md} {...ol} />
+          {claws([-11.6, -7, -2.4], 6.6, BONE, 3.2)}
+        </g>
       </P>
     </P>
   );
@@ -76,10 +85,10 @@ function HindLeg({ side, p }: { side: 'N' | 'F'; p: Pal }) {
 export function Drake({ p, boss, ec }: { p: Pal; boss: boolean; ec: string }) {
   return (
     <P n="root">
-      <P n="body" y={-37}>
+      <ForeLeg side="F" p={p} />
+      <HindLeg side="F" p={p} />
+      <P n="body" y={-36}>
         <Wing side="F" p={p} boss={boss} />
-        <ForeLeg side="F" p={p} />
-        <HindLeg side="F" p={p} />
         <P n="tail1" x={22} y={2}>
           <g transform={`scale(${boss ? 0.55 : 0.7})`}>
             <Limb to="right" w0={21} w1={15} len={13} fill={p.c} shade={p.dk} hi={p.lt} />
@@ -118,7 +127,6 @@ export function Drake({ p, boss, ec }: { p: Pal; boss: boolean; ec: string }) {
             <path d="M-16,-7 l5,6 l-5,7 l-5,-7Z" fill="#ff4a2a" {...ol2} /><path d="M-16,-5 l-3,4 l3,1Z" fill="#ffc9b0" />
           </>
         )}
-        <ForeLeg side="N" p={p} />
         <Wing side="N" p={p} boss={boss} />
         <P n="neckA" x={-22} y={-5}>
           <path d="M5,-2 L14,-6 L6,-10Z M5,-11 L13,-16 L5,-18Z" fill={p.dk} {...ol2} />
@@ -174,11 +182,12 @@ export function Drake({ p, boss, ec }: { p: Pal; boss: boolean; ec: string }) {
             </P>
           </P>
         </P>
-        <HindLeg side="N" p={p} />
       </P>
+      <ForeLeg side="N" p={p} />
+      <HindLeg side="N" p={p} />
     </P>
   );
 }
 export const DRAKE_REST = {
-  rot: { body: 12, neckA: -20, neckB: -8, head: -6, jaw: -8, wingN: -4, wingNTip: -2, wingF: -10, wingFTip: -6, foreNU: -8, foreNL: 12, foreFU: 6, foreFL: 8, hindNU: -22, hindNL: 24, hindFU: -10, hindFL: 14, tail1: 22, tail2: 14, tail3: 4, tail4: -16 },
+  rot: { body: 4, neckA: -12, neckB: -8, head: -6, jaw: -8, wingN: -4, wingNTip: -2, wingF: -10, wingFTip: -6, foreNU: FORE[0], foreNL: FORE[1], foreFU: FORE[0], foreFL: FORE[1], hindNU: HIND[0], hindNL: HIND[1], hindFU: HIND[0], hindFL: HIND[1], tail1: 26, tail2: 8, tail3: -10, tail4: -26 },
 };

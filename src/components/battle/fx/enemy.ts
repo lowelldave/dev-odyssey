@@ -381,8 +381,8 @@ function mimic(e: Env) {
 function drake(e: Env) {
   const { c, tl, mon, wind, hit, big, S } = e;
   // anticipation: the neck rears back, the wings flare, the jaw opens and the chest fills
-  const rear: Rot = { neckA: 26, neckB: 22, head: 20, jaw: -36, wingF: 48, wingFTip: 34, wingN: 48, wingNTip: 34, tail1: 12, tail2: 14, tail3: 16, body: 4, foreFU: -14, foreNU: -14 };
-  const fire: Rot = { neckA: -8, neckB: -14, head: -16, jaw: -50, wingF: 56, wingFTip: 40, wingN: 56, wingNTip: 40, tail1: 16, tail2: 18, tail3: 20, body: -3, foreFU: -8, foreNU: -8 };
+  const rear: Rot = { neckA: 26, neckB: 22, head: 20, jaw: -36, wingF: 48, wingFTip: 34, wingN: 48, wingNTip: 34, tail1: 12, tail2: 14, tail3: 16, body: 4 };
+  const fire: Rot = { neckA: -8, neckB: -14, head: -16, jaw: -50, wingF: 56, wingFTip: 40, wingN: 56, wingNTip: 40, tail1: 16, tail2: 18, tail3: 20, body: -3 };
   P(e, rear, 0, wind);
   tl.to(mon, { rotation: 4, scaleY: 1.03, duration: wind, ease: 'power2.out' }, 0);
   const m0 = at_(e, rear, 'projectile');
@@ -582,8 +582,8 @@ const arc = (p0: Pt, p1: Pt, p2: Pt, n = 7): Pt[] =>
  */
 function drakeTail(e: Env) {
   const { c, tl, mon, wind, hit, big, S } = e;
-  const coil: Rot = { body: 7, neckA: 12, neckB: 10, head: 8, jaw: -8, wingF: -20, wingFTip: -18, wingN: -20, wingNTip: -18, tail1: -54, tail2: -42, tail3: -30, tail4: -22, foreFU: -12, foreNU: -12, hindFU: 8, hindNU: 8 };
-  const strike: Rot = { body: -6, neckA: 4, neckB: 6, head: 6, jaw: -4, wingF: -20, wingFTip: -18, wingN: -20, wingNTip: -18, tail1: -30, tail2: -14, tail3: -2, tail4: 14, foreFU: -6, foreNU: -6 };
+  const coil: Rot = { body: 7, neckA: 12, neckB: 10, head: 8, jaw: -8, wingF: -20, wingFTip: -18, wingN: -20, wingNTip: -18, tail1: -54, tail2: -42, tail3: -30, tail4: -22 };
+  const strike: Rot = { body: -6, neckA: 4, neckB: 6, head: 6, jaw: -4, wingF: -20, wingFTip: -18, wingN: -20, wingNTip: -18, tail1: -30, tail2: -14, tail3: -2, tail4: 14 };
   const droop: Rot = { ...strike, tail1: -18, tail2: 4, tail3: 16, tail4: 26 };
   // the tail tip when whipped straight, turned round (the turn mirrors the model about its own x)
   const tipRest = spot(e, strike, 'tail4', { x: 18, y: 0 }, { x: MON.x + 20, y: e.cen.y + 6 });
@@ -607,7 +607,7 @@ function drakeTail(e: Env) {
   ring(c, tl, wind + turn, { x: land, y: GROUND_Y + 3, r: 4, ry: 1.6, to: 26 * S, color: '#e8dcc4', dur: 0.22 });
   tl.call(() => dust(c, land, GROUND_Y + 2, 5 * S, '#d8cdb4'), [], wind + turn);
   // the crack: the body straightens first, then the tail joints one after the other, tip last
-  P(e, { body: strike.body!, neckA: strike.neckA!, neckB: strike.neckB!, head: strike.head!, jaw: strike.jaw!, wingF: strike.wingF!, wingFTip: strike.wingFTip!, wingN: strike.wingN!, wingNTip: strike.wingNTip!, foreFU: strike.foreFU!, foreNU: strike.foreNU! }, crack - 0.02, 0.1, 'power2.out');
+  P(e, { body: strike.body!, neckA: strike.neckA!, neckB: strike.neckB!, head: strike.head!, jaw: strike.jaw!, wingF: strike.wingF!, wingFTip: strike.wingFTip!, wingN: strike.wingN!, wingNTip: strike.wingNTip! }, crack - 0.02, 0.1, 'power2.out');
   const lag = [0, 0.012, 0.024, 0.036];
   (['tail1', 'tail2', 'tail3', 'tail4'] as const).forEach((n, i) => P(e, { [n]: strike[n]! }, crack + lag[i] - 0.01, hit - crack - lag[i] + 0.01, 'power2.in'));
   // the tail path as a streak, and the dust arc along the ground (reveals left to right, thickest at the hero)
