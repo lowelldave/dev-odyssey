@@ -1,4 +1,5 @@
 import { BattleHero } from '../battle/models/BattleHero';
+import { HeroCondition } from './HeroCondition';
 
 /**
  * The hero knocked out: the battle model in its fallen pose (head to the RIGHT, sword flung ahead), drawn small.
@@ -17,7 +18,7 @@ export function HeroDefeated({ x = 0, y = 0 }: { x?: number; y?: number }) {
         <circle cx="24" cy="-1.5" r="1.6" opacity="0.5" />
       </g>
       <g className="jr-ko-breathe">
-        <g transform="translate(-14.4 0) scale(0.3)">
+        <g transform="translate(-14.4 0) scale(0.3)" data-hp={3}>
           <BattleHero pose="knockedOut" shadow={false} />
         </g>
       </g>
@@ -38,7 +39,9 @@ export function HeroDefeatedArt({ size = 120, standing = false }: { size?: numbe
       <svg width={size} height={size * (36 / 56)} viewBox="-28 -34 56 36" role="img" aria-label="The hero, worn out" style={{ overflow: 'visible' }}>
         <ellipse cx="0" cy="0.5" rx="15" ry="2.2" fill="rgba(0,0,0,0.26)" />
         <g transform="scale(0.3)">
-          <BattleHero pose="hit" shadow={false} />
+          <HeroCondition>
+            <BattleHero pose="hit" shadow={false} />
+          </HeroCondition>
         </g>
       </svg>
     );

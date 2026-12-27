@@ -13,6 +13,7 @@
  * `play` always leaves the bars, state and sprites in the effect's final state, even when it is skipped, cut or interrupted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { HeroCondition } from '../../lib/battle';
 import { useReducedMotion } from '../../lib/motion';
 import { prepareSlashes } from '../../lib/slashsynth';
 import { battleSfx } from '../../lib/sound';
@@ -58,6 +59,8 @@ export interface UseBattleFxOptions {
   shield?: boolean;
   /** the monster is charging a critical: its aura stays up */
   charging?: boolean;
+  /** how battered the hero is (heroCondition): his stance and breathing between effects */
+  condition?: HeroCondition;
   /** breathing and sway between effects (default true; never under reduced motion) */
   idle?: boolean;
 }
@@ -173,6 +176,7 @@ export function useBattleFx(opts: UseBattleFxOptions): BattleFxApi {
         mq?.addEventListener('change', onPhone);
         fx.setPhone(!!mq?.matches);
         fx.setReduced(reducedRef.current);
+        fx.setCondition(o.condition ?? 0);
         fx.setIdle(o.idle ?? true);
         fx.setFamily(o.family, o.boss, o.color);
         fx.setShield(!!o.shield);
@@ -227,6 +231,9 @@ export function useBattleFx(opts: UseBattleFxOptions): BattleFxApi {
   useEffect(() => {
     fxRef.current?.setCharging(!!opts.charging);
   }, [opts.charging, status]);
+  useEffect(() => {
+    fxRef.current?.setCondition(opts.condition ?? 0);
+  }, [opts.condition, status]);
   useEffect(() => {
     fxRef.current?.setIdle(opts.idle ?? true);
   }, [opts.idle, status]);

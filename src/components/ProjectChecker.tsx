@@ -11,6 +11,7 @@ import type { Island, ProjectCheckpoint, Quest } from '../types';
 import { Bar, GoldCoinIcon } from './art';
 import { Backdrop } from './battle/Backdrop';
 import { BattleHero } from './battle/models/BattleHero';
+import { HeroCondition } from './art/HeroCondition';
 import { BattleMonster } from './battle/models/BattleMonster';
 import { landmarkOf } from './Overworld';
 
@@ -176,7 +177,9 @@ export default function ProjectChecker({
               <BattleMonster family={boss.family} color={island.color} boss />
             </g>
             <g transform="translate(62 130)">
-              <BattleHero />
+              <HeroCondition>
+                <BattleHero />
+              </HeroCondition>
             </g>
           </svg>
         </div>

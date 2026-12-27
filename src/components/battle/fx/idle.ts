@@ -7,7 +7,8 @@
  * 'sx' scales the part (breathing), the default rotates it.
  */
 import { gsap } from 'gsap';
-import type { Actor } from './rigs';
+import type { HeroCondition } from '../../../lib/battle';
+import type { Actor, Rot } from './rigs';
 import type { Family, TL } from './types';
 
 type Entry = [part: string, amp: number, period: number, phase?: number, kind?: 'rot' | 'y' | 'x' | 'sq'];
@@ -35,10 +36,28 @@ const FAMILY: Record<Family, Entry[]> = {
   wraith: [['body', 2.4, 2.4, 0, 'y'], ['hood', 2.5, 2.4, 0.2], ['chain', 11, 1.6, 0], ['lantern', 9, 1.6, 0.25], ['stripA', 8, 1.9, 0], ['stripB', -9, 1.9, 0.3], ['stripC', 8, 1.9, 0.6], ['armFU', 3, 2.4, 0.2]],
 };
 
-export function buildIdle(a: Actor, who: 'hero' | Family): TL {
+/** what each condition adds to the hero's rest pose: he sags and the sword sinks. Upper body only, so the feet stay planted. */
+const SAG: Record<HeroCondition, Rot> = {
+  0: {},
+  1: {},
+  2: { torso: 4, head: 4, upperArmR: 7, lowerArmR: 10, upperArmL: -4 },
+  3: { torso: 10, head: 7, upperArmR: 14, lowerArmR: 20, sword: 6, upperArmL: -12, lowerArmL: -8, cape: -6, capeTail: -8 },
+};
+/** and how he breathes: [depth, seconds] as shares of the calm idle */
+const BREATH: Record<HeroCondition, [number, number]> = { 0: [1, 1], 1: [1, 1], 2: [1.4, 0.8], 3: [2.1, 0.55] };
+
+/** the hero's rest angles in this condition */
+export const heroRest = (a: Actor, cond: HeroCondition): Rot => Object.fromEntries(Object.entries(a.rest).map(([n, v]) => [n, v + (SAG[cond][n] ?? 0)]));
+
+/** `rest`: the angles to sway around when they are not the model's own; `cond`: the hero's condition */
+export function buildIdle(a: Actor, who: 'hero' | Family, rest: Rot = a.rest, cond: HeroCondition = 0): TL {
+  const [depth, pace] = BREATH[cond];
   const list = who === 'hero' ? HERO : FAMILY[who];
   const tl = gsap.timeline();
-  for (const [part, amp, period, phase = 0, kind = 'rot'] of list) {
+  for (const [part, amp0, period0, phase = 0, kind = 'rot'] of list) {
+    const breath = cond > 0 && /^(pelvis|torso|head|upperArm|lowerArm)/.test(part);
+    const amp = breath ? amp0 * depth : amp0;
+    const period = breath ? period0 * pace : period0;
     const el = a.parts.get(part);
     if (!el) continue;
     const vars: gsap.TweenVars = { duration: period / 2, ease: 'sine.inOut', yoyo: true, repeat: -1, delay: phase * period, };
@@ -47,7 +66,7 @@ export function buildIdle(a: Actor, who: 'hero' | Family): TL {
     else if (kind === 'sq') {
       vars.scaleX = 1 + amp;
       vars.scaleY = 1 - amp;
-    } else vars.rotation = (a.rest[part] ?? 0) + amp;
+    } else vars.rotation = (rest[part] ?? 0) + amp;
     tl.to(el, vars, 0);
   }
   return tl;

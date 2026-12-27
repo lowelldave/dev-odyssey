@@ -1,0 +1,8 @@
+/* The hero's condition: data-hp (0 fresh, 1 scuffed, 2 wounded, 3 at the end of his strength) on any ancestor of a BattleHero
+   shows the wear drawn into the model. Without it he looks fresh. */
+.hp-w1, .hp-w2, .hp-w3, .hp-tired, .hp-spent, .hp-torn { display: none; }
+[data-hp='1'] .hp-w1,
+[data-hp='2'] :is(.hp-w1, .hp-w2, .hp-tired, .hp-torn),
+[data-hp='3'] :is(.hp-w1, .hp-w2, .hp-w3, .hp-spent, .hp-torn) { display: inline; }
+[data-hp='2'] :is(.hp-fresh, .hp-whole),
+[data-hp='3'] :is(.hp-fresh, .hp-whole) { display: none; }

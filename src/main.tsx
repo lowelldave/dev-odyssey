@@ -15,6 +15,7 @@ import './styles/game.css';
 import './styles/battle-rules.css';
 import './styles/battle-layout.css';
 import './styles/battle-fx.css';
+import './styles/hero-condition.css';
 
 if (import.meta.env.DEV) {
   const day = (offset: number) => game.toDay(new Date(Date.now() - offset * 86_400_000));

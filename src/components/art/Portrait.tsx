@@ -1,4 +1,5 @@
 import { BattleHero } from '../battle/models/BattleHero';
+import { HeroCondition } from './HeroCondition';
 import type { Pose } from '../battle/models/util';
 import { Svg, INK, shade } from './util';
 
@@ -44,7 +45,9 @@ function Face({ who, ko }: { who: PortraitWho; ko: boolean }) {
     case 'hero':
       return (
         <g transform="translate(24 90) scale(0.72)" opacity={ko ? 0.85 : 1} style={ko ? { filter: 'saturate(0.45)' } : undefined}>
-          <BattleHero pose={ko ? HERO_BUST_KO : HERO_BUST} shadow={false} />
+          <HeroCondition>
+            <BattleHero pose={ko ? HERO_BUST_KO : HERO_BUST} shadow={false} />
+          </HeroCondition>
         </g>
       );
     case 'innkeeper':

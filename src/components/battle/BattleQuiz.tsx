@@ -12,6 +12,7 @@ import {
   POTION_HP,
   chargeTurns,
   drawQuestions,
+  heroCondition,
   hitDamage,
   isHeroCrit,
   monsterHpLeft,
@@ -267,7 +268,10 @@ export default function BattleQuiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+  // follows the bar the player sees, so the hero looks worse on the frame the blow lands
+  const condition = heroCondition(held.hero?.b ?? party.hp.value);
   const fx = useBattleFx({
+    condition,
     family: foe.family,
     boss: foe.boss,
     color: island.color,
@@ -858,7 +862,7 @@ export default function BattleQuiz({
   const fighting = phase === 'asking' || phase === 'resolved';
   const weakLeft = training ? weakCountFor(weak, key, quest) : 0;
   return (
-    <div ref={hostRef} className={`battle ${training ? 'is-training' : ''} ${rules.long ? 'is-long' : ''}`}>
+    <div ref={hostRef} data-hp={condition} className={`battle ${training ? 'is-training' : ''} ${rules.long ? 'is-long' : ''}`}>
       <p className="sr-only" role="status" aria-live="polite">
         {announce}
       </p>

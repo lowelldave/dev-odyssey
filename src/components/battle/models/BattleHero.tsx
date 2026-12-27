@@ -16,6 +16,7 @@
  * (the hero faces right) and FORWARD with a negative one. Parts that stand up (torso, head, sword) lean forward
  * with a positive angle.
  */
+import type { ReactNode } from 'react';
 import { HERO_POSES, type HeroPoseName } from './poses';
 import type { FaceName } from './util';
 import { GOLD, OUT, P, PoseProvider, ol, ol2, shade, type Pose } from './util';
@@ -53,6 +54,17 @@ function Limb({ w, w1 = w, y0, y1, fill }: { w: number; w1?: number; y0: number;
   );
 }
 
+/**
+ * How battered he is. The wear is always drawn, inside the part it belongs to, and hidden: an ancestor's data-hp (0 to 3, see
+ * `heroCondition`) shows it (styles/hero-condition.css). So the look can change in the middle of an effect without React
+ * touching the model. `from` is the first level that shows it.
+ */
+const Wear = ({ from, children }: { from: 1 | 2 | 3; children: ReactNode }) => <g className={`hp-w${from}`}>{children}</g>;
+const DIRT = '#6b4a2c';
+const CUT = '#b8322a';
+const BANDAGE = '#f4ead2';
+const BANDAGE_D = '#cbb68c';
+
 function Sword() {
   return (
     <P n="sword" y={3}>
@@ -88,6 +100,12 @@ function Arm({ side }: { side: 'R' | 'L' }) {
       {!far && <path d="M-2.2,2.6 L-2.4,6.4" stroke={TUNIC_L} strokeWidth={1.3} strokeLinecap="round" />}
       <P n={`lowerArm${side}`} y={13}>
         <Limb w={8} w1={7.4} y0={-4.5} y1={15} fill={shade(SKIN, k * 0.6)} />
+        {!far && (
+          <Wear from={2}>
+            <path d="M-4.4,-2.2 Q0,-0.8 4.4,-2.2 L4.4,2.4 Q0,3.8 -4.4,2.4 Z" fill={BANDAGE} {...ol2} />
+            <path d="M-4,0.8 Q0,1.8 4,-0.4" stroke={BANDAGE_D} strokeWidth={0.9} fill="none" />
+          </Wear>
+        )}
         {/* leather bracer with a gold rim */}
         <path d="M-4.5,3.6 Q0,5.2 4.5,3.6 L4.1,12.4 Q0,14 -4.1,12.4 Z" fill={glove} stroke={OUT} strokeWidth={0.9} strokeLinejoin="round" />
         <path d="M1.4,4.8 L4.2,4.2 L3.8,12.2 L1.4,12.9 Z" fill="rgba(22,14,44,0.28)" />
@@ -109,6 +127,12 @@ function Arm({ side }: { side: 'R' | 'L' }) {
           <path d="M1.6,-6.4 Q6.4,-5.6 5.8,0.9 Q3.8,1.9 1.6,2.1 Q3.6,-2 1.6,-6.4 Z" fill={STEEL_D} opacity={0.75} />
           <path d="M-5.9,0.2 Q0,2.8 5.9,0" stroke={GOLD} strokeWidth={1.5} fill="none" strokeLinecap="round" />
           <path d="M-4.2,-2.4 Q-3.8,-5 -1.2,-5.4" stroke="#fff" strokeWidth={1.3} fill="none" strokeLinecap="round" />
+          <Wear from={1}>
+            <path d="M-1.6,-3.6 L1.8,-1.6 M-2.6,-1.6 L0,0" stroke="#5d6b86" strokeWidth={0.9} strokeLinecap="round" />
+          </Wear>
+          <Wear from={3}>
+            <path d="M2.4,-6.6 L1,-3.8 L3.4,-2.6 L1.8,0.2 L3.2,2.4" stroke={OUT} strokeWidth={1.2} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </Wear>
         </>
       )}
     </P>
@@ -124,6 +148,22 @@ function Leg({ side }: { side: 'R' | 'L' }) {
     <P n={`thigh${side}`} x={far ? 5 : -4} y={2}>
       <Limb w={11} w1={9.4} y0={-5.5} y1={18.8} fill={shade(TROUSER, k)} />
       {!far && <path d="M-2.8,4 Q-2,8 -2.8,12" stroke={shade(TROUSER, 0.28)} strokeWidth={1.1} fill="none" strokeLinecap="round" />}
+      {!far && (
+        <>
+          <Wear from={1}>
+            <ellipse cx={1.4} cy={10} rx={2.6} ry={1.7} fill={DIRT} opacity={0.6} />
+          </Wear>
+          <Wear from={2}>
+            <path d="M-3.4,3.4 L2.6,5 L-1.4,5.6 L2,8 L-3.6,6.4 Z" fill={SKIN_D} stroke={OUT} strokeWidth={0.7} strokeLinejoin="round" />
+          </Wear>
+        </>
+      )}
+      {far && (
+        <Wear from={3}>
+          <path d="M-5,6 Q0,7.6 5,6 L4.8,11.6 Q0,13 -4.8,11.6 Z" fill={shade(BANDAGE, -0.18)} {...ol2} />
+          <path d="M-4.6,9.6 Q0,10.6 4.6,8.2" stroke={shade(BANDAGE_D, -0.18)} strokeWidth={0.9} fill="none" />
+        </Wear>
+      )}
       <P n={`shin${side}`} y={16}>
         <Limb w={9.4} w1={8.4} y0={-4.7} y1={16.5} fill={boot} />
         {/* folded boot cuff and a knee plate */}
@@ -135,6 +175,9 @@ function Leg({ side }: { side: 'R' | 'L' }) {
         <P n={`foot${side}`} y={15}>
           <path d="M-4.6,-4 L-4.8,1.4 Q-4.8,3 -3.2,3 L9.2,3 Q12.9,3 12,-0.2 Q10.4,-2.8 5.4,-3 L4.4,-4.4 Z" fill={boot} {...ol} />
           <path d="M6.6,-2.7 Q11,-2.4 11.8,0.4 Q9,1.2 6.2,0.8 Q7.4,-1 6.6,-2.7 Z" fill={shade(BOOT, k + 0.22)} />
+          <Wear from={1}>
+            <path d="M-4.4,1 Q-1,-1.4 2.4,0.2 Q6,-1 9.4,1.2 Z" fill="#a07a4c" />
+          </Wear>
           <path d="M-4.4,1.8 H12" stroke="#23140c" strokeWidth={1.5} />
           <path d="M-2.6,-2 Q1,-0.8 4,-1.6" stroke={shade(BOOT, k + 0.25)} strokeWidth={0.9} fill="none" strokeLinecap="round" />
         </P>
@@ -177,9 +220,26 @@ function Face({ face }: { face: FaceName }) {
   return (
     <>
       <g data-face="normal" display={on('normal')}>
-        <path d="M-1.6,-15.4 Q1.6,-17 4.8,-15.8 M10.2,-15.9 Q12.8,-17 15.6,-15.2" {...brow} fill="none" />
-        <OpenEyes />
-        <path d="M4.5,-1.7 Q7.3,0.7 10.1,-1.7" stroke={mouthC} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+        <g className="hp-fresh">
+          <path d="M-1.6,-15.4 Q1.6,-17 4.8,-15.8 M10.2,-15.9 Q12.8,-17 15.6,-15.2" {...brow} fill="none" />
+          <OpenEyes />
+          <path d="M4.5,-1.7 Q7.3,0.7 10.1,-1.7" stroke={mouthC} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+        </g>
+        {/* tired: heavy lids, a flat mouth */}
+        <g className="hp-tired">
+          <path d="M-2.2,-14.2 L4.6,-15.6 M10.2,-15.6 L15.8,-14" {...brow} />
+          <OpenEyes squint />
+          <path d="M4.6,-0.9 Q7.3,-2.2 10,-0.9" stroke={mouthC} strokeWidth={1.2} fill="none" strokeLinecap="round" />
+        </g>
+        {/* spent: one eye shut, panting */}
+        <g className="hp-spent">
+          <path d="M-2.4,-13 L4.6,-15.4 M10.2,-15.4 L16,-13" {...brow} />
+          <OpenEyes squint />
+          <path d="M9,-13.4 H17.4 V-5.2 H9 Z" fill={SKIN} />
+          <path d="M9.8,-15.2 L16,-13" {...brow} />
+          <path d="M10,-9.4 Q12.8,-6.6 15.6,-9.4" {...stroke} />
+          <path d="M4.4,-2.4 Q7.3,-3.8 10.2,-2.4 Q10,1.6 7.3,1.6 Q4.6,1.6 4.4,-2.4 Z" fill="#7a2a20" stroke={INKF} strokeWidth={0.8} strokeLinejoin="round" />
+        </g>
       </g>
       <g data-face="hurt" display={on('hurt')}>
         <path d="M-2.4,-16.6 L4.6,-14.4 M10.2,-14.4 L16,-16.6" {...brow} />
@@ -248,12 +308,33 @@ function Head({ face }: { face: FaceName }) {
       </P>
       {/* one soft shine across the crown */}
       <path d="M-8.6,-27.4 Q0,-33.4 12.6,-30 Q2,-30.2 -8.6,-27.4 Z" fill={HAIR_L} stroke={HAIR_L} strokeWidth={1} strokeLinejoin="round" />
+      <Wear from={3}>
+        {/* a bandage round the head, over the fringe */}
+        <path d="M-19,-25.6 Q1,-20.6 19.4,-25 L20.6,-19.6 Q1,-15.8 -19.6,-20.2 Z" fill={BANDAGE} {...ol} />
+        <path d="M-18.6,-22.4 Q-4,-18.6 8,-20.6 M-6,-22.6 Q8,-20.4 19.6,-22.8" stroke={BANDAGE_D} strokeWidth={0.9} fill="none" strokeLinecap="round" />
+        <ellipse cx={-3.6} cy={-20.2} rx={2.6} ry={1.5} fill={CUT} opacity={0.75} />
+      </Wear>
+      <Wear from={1}>
+        <path d="M12.6,-3.6 Q15,-6.4 18.4,-6 Q18,-3 15.4,-0.9 Q13,-1.4 12.6,-3.6 Z" fill={DIRT} opacity={0.55} />
+        <path d="M-7,-6 L-1.2,-3 M-5,-7.6 L-2.6,-1.4" stroke={CUT} strokeWidth={1.3} strokeLinecap="round" />
+      </Wear>
+      <Wear from={2}>
+        <g transform="translate(14.6 -2.6) rotate(-24)">
+          <rect x={-3} y={-1.4} width={6} height={2.8} rx={1.2} fill={BANDAGE} stroke={OUT} strokeWidth={0.6} />
+          <path d="M-0.9,-1.2 V1.2 M0.9,-1.2 V1.2" stroke={BANDAGE_D} strokeWidth={0.5} />
+        </g>
+      </Wear>
       <Face face={face} />
+      <Wear from={2}>
+        <path d="M-6.6,-17.4 Q-9.6,-12.6 -6.6,-11.6 Q-3.8,-12.4 -6.6,-17.4 Z" fill="#9fe0ff" stroke="#2f6fa8" strokeWidth={0.7} />
+      </Wear>
     </P>
   );
 }
 
 /** The cape is one cloth: both halves are round at the hidden joint, so it bends there without a line or a gap. */
+/** the same hem in tatters */
+const TORN_HEM = 'M-13,0 Q-14.2,8 -14.6,16.4 L-11.4,12.6 L-9,21.8 L-5.2,13.4 L-2,20.4 L1.8,12 L4.8,18.6 L8.6,10.6 L11,17.4 L14.4,13.6 Q13.7,7 13,0';
 const CAPE_HEM = 'M-13,0 Q-14.4,9 -14.8,20.6 Q-7,23.6 0,21 Q7.6,18.4 15,20 Q13.8,9 13,0';
 
 function Torso({ face }: { face: FaceName }) {
@@ -264,9 +345,16 @@ function Torso({ face }: { face: FaceName }) {
         <path d="M6,-3 Q-6,-6 -12.6,2 Q-20,11 -20,22 A13,13 0 0 0 6,22 Q8,10 6,-3 Z" fill={CAPE} {...ol} />
         <path d="M-4,-3.2 Q-11.4,-1.6 -14.6,7" stroke={CAPE_L} strokeWidth={1.4} fill="none" strokeLinecap="round" />
         <P n="capeTail" x={-7} y={22}>
-          <path d={`${CAPE_HEM} L12.3,0 A12.3,12.3 0 0 0 -12.3,0 Z`} fill={CAPE} />
-          <path d="M-4.6,4 Q-5.6,13 -5.4,21.6 Q-2.6,21.6 -0.4,20.6 Q-2.4,12 -4.6,4 Z M6.4,5 Q6.2,12 7.4,19 Q9.2,18.8 11,18.9 Q8.4,12 6.4,5 Z" fill={CAPE_D} opacity={0.75} />
-          <path d={CAPE_HEM} fill="none" {...ol} />
+          <g className="hp-torn">
+            <path d={`${TORN_HEM} L12.3,0 A12.3,12.3 0 0 0 -12.3,0 Z`} fill={CAPE} />
+            <path d="M-4.8,3 Q-5.4,8 -5.2,13.4 L-2.4,19 Q-2.6,10 -4.8,3 Z M6.4,4 L6,15 L8.6,10.6 Q8,7 6.4,4 Z" fill={CAPE_D} opacity={0.75} />
+            <path d={TORN_HEM} fill="none" {...ol} />
+          </g>
+          <g className="hp-whole">
+            <path d={`${CAPE_HEM} L12.3,0 A12.3,12.3 0 0 0 -12.3,0 Z`} fill={CAPE} />
+            <path d="M-4.6,4 Q-5.6,13 -5.4,21.6 Q-2.6,21.6 -0.4,20.6 Q-2.4,12 -4.6,4 Z M6.4,5 Q6.2,12 7.4,19 Q9.2,18.8 11,18.9 Q8.4,12 6.4,5 Z" fill={CAPE_D} opacity={0.75} />
+            <path d={CAPE_HEM} fill="none" {...ol} />
+          </g>
         </P>
       </P>
       <Arm side="L" />
@@ -277,6 +365,18 @@ function Torso({ face }: { face: FaceName }) {
       <path d="M-12.2,8.4 Q0,11.4 12.6,8.4" stroke={GOLD} strokeWidth={1.7} fill="none" />
       <path d="M-10,-14 Q-10,-21 -5.4,-23 M-8.6,3 Q-9.6,5.4 -10,7.4" stroke={TUNIC_L} strokeWidth={1.4} fill="none" strokeLinecap="round" />
       <path d="M-7.6,-6 Q-6.8,-9 -8,-12 M9,-6 Q7.8,-9 8.8,-13 M-4,2.6 L-4.8,7.6 M8,2.6 L8.6,7.4" stroke="rgba(12,22,66,0.5)" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+      <Wear from={1}>
+        <path d="M-2.6,4 Q1.4,2.4 5.4,4.4 Q6.4,8.6 2,9.6 Q-3.4,9.4 -2.6,4 Z M-10.6,6.6 Q-7.6,5.6 -5.4,7.6 Q-6.6,10.4 -10.8,9.8 Z" fill={DIRT} opacity={0.8} />
+        <path d="M-10.6,-9.6 Q-7,-11.6 -3.6,-9 Q-3.4,-5.4 -7,-5 Q-10.8,-5.4 -10.6,-9.6 Z" fill={DIRT} opacity={0.7} />
+      </Wear>
+      <Wear from={2}>
+        <path d="M4.6,3.6 L9.6,4.8 L6.6,6 L9.8,8.4 L4.8,7.4 L6.4,5.6 Z" fill="#14204f" stroke={OUT} strokeWidth={0.7} strokeLinejoin="round" />
+      </Wear>
+      <Wear from={3}>
+        <path d="M-10.4,-12.6 L-3.8,-8.6 L-7,-8.6 L-2.6,-5.2 L-10,-8 L-7.4,-9.6 Z" fill={SKIN} stroke={OUT} strokeWidth={0.8} strokeLinejoin="round" />
+        <path d="M-8.6,-10.2 L-4.8,-7.4" stroke={CUT} strokeWidth={1} strokeLinecap="round" />
+        <path d="M-1.8,12.6 L0.2,6 L2.2,12.4 Z" fill={TROUSER} stroke={OUT} strokeWidth={0.8} strokeLinejoin="round" />
+      </Wear>
       {/* leather strap across the chest */}
       <path d="M-11.4,-18.4 L-8.6,-22.6 L11.8,-6.4 L11.7,-2.6 Z" fill={BOOT} {...ol2} />
       <path d="M-8.6,-20.4 L10.4,-5.4" stroke="#a9744a" strokeWidth={0.9} strokeDasharray="1.8 1.6" />

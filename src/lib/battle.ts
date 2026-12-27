@@ -76,6 +76,10 @@ export const rollInn = (rng: () => number = Math.random) => rng() < INN_CHANCE;
 /** A battle that ends unwon with the hero at this HP or less ends in the enemy's finishing blow; above it the enemy leaves. */
 export const ENEMY_FINISH_HP = 25;
 
+/** How the hero looks: 0 fresh, 1 scuffed (75 HP or less), 2 wounded (below 50), 3 at the end of his strength (the enemy can finish him). */
+export type HeroCondition = 0 | 1 | 2 | 3;
+export const heroCondition = (hp: number): HeroCondition => (hp <= ENEMY_FINISH_HP ? 3 : hp < 50 ? 2 : hp <= 75 ? 1 : 0);
+
 /** Correct unaided answers in a row that make an answer critical. */
 export const COMBO_LENGTH = 3;
 

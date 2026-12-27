@@ -1,4 +1,5 @@
 import { BattleHero } from './battle/models/BattleHero';
+import { HeroCondition } from './art/HeroCondition';
 import type { ReactNode } from 'react';
 import type { Island, Region } from '../types';
 
@@ -532,7 +533,9 @@ export function Hero({ x, y }: { x: number; y: number }) {
       <ellipse cx="0" cy="1" rx="10" ry="3.4" fill="rgba(0,0,0,0.2)" />
       <g className="hero-bob">
         <g transform="scale(0.57)">
-          <BattleHero pose="idle" shadow={false} />
+          <HeroCondition>
+            <BattleHero pose="idle" shadow={false} />
+          </HeroCondition>
         </g>
       </g>
     </g>

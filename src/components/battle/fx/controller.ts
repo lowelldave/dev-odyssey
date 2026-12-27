@@ -14,9 +14,10 @@ import { RING, auraSize, monRig } from './geometry';
 import { layoutStage, placePop } from './stageConsts';
 import { build, finishRate } from './timelines';
 import { HERO_RIG } from '../models/rig';
-import { HERO_REST_POS, bindActor, restoreActor, type Actor } from './rigs';
+import { HERO_REST_POS, bindActor, poseTo, restoreActor, type Actor } from './rigs';
 import { buildCutIn, buildShout, type Overlay } from './shout';
-import { buildIdle } from './idle';
+import type { HeroCondition } from '../../../lib/battle';
+import { buildIdle, heroRest } from './idle';
 import { HP, full, setFace, travel } from './moves';
 import { monGesture } from './enemy';
 import { FINISH_WORDS, critWord, prime } from './fxkit';
@@ -80,6 +81,10 @@ export class BattleFx implements FxContext {
   /** idle motion (breathing, sway) runs between effects when on */
   idleOn = false;
   private idleTls: TL[] = [];
+  /** how battered the hero is: he rests lower and breathes harder (the wear itself is CSS) */
+  private condition: HeroCondition = 0;
+  /** the hero stands (or may still stand) in a sagging rest pose */
+  private sagging = false;
   private onVis = () => {
     this.idleTls.forEach((t) => (document.hidden ? t.pause() : t.play()));
   };
@@ -368,21 +373,36 @@ export class BattleFx implements FxContext {
 
   private startIdle(): void {
     this.stopIdle();
-    if (!this.idleOn || this.reducedMotion || !this.mon) return;
+    if (!this.idleOn || !this.mon) return;
+    const rest = heroRest(this.hero, this.condition);
+    if (this.reducedMotion) {
+      // no idle motion, but the stance still shows the condition
+      if (!this.state.heroKo && (this.sagging || this.condition > 1)) for (const [n, el] of this.hero.parts) gsap.set(el, { rotation: rest[n] });
+      this.sagging = this.condition > 1;
+      return;
+    }
     // a fallen hero lies still, a charging monster holds its stance, a defeated monster is gone
     this.idleTls = [];
-    if (!this.state.heroKo) this.idleTls.push(buildIdle(this.hero, 'hero'));
+    if (!this.state.heroKo) {
+      const hero = gsap.timeline();
+      // ease into the stance first, from wherever the last effect or the last condition left him
+      const settle = this.sagging || this.condition > 1 ? 0.4 : 0;
+      if (settle) poseTo(hero, this.hero, { rot: rest, pos: { pelvis: this.hero.restPos.pelvis ?? [0, 0] } }, 0, settle, 'power2.inOut');
+      hero.add(buildIdle(this.hero, 'hero', rest, this.condition), settle);
+      this.idleTls.push(hero);
+      this.sagging = this.condition > 1;
+    }
     if (!this.state.charging && !this.state.monsterGone) this.idleTls.push(buildIdle(this.mon, this.family));
     this.idleTls.forEach((t) => t.timeScale(this.baseSpeed));
     if (document.hidden) this.idleTls.forEach((t) => t.pause());
   }
 
-  /** stop idle and put the parts back at their rest angles */
+  /** stop idle and put the parts back at their rest angles. A sagging hero stays as he is: the next effect starts from there. */
   private stopIdle(): void {
     if (!this.idleTls.length) return;
     this.idleTls.forEach((t) => t.kill());
     this.idleTls = [];
-    restoreActor(this.hero);
+    if (!this.sagging) restoreActor(this.hero);
     if (this.mon) restoreActor(this.mon);
   }
 
@@ -460,6 +480,13 @@ export class BattleFx implements FxContext {
     this.sweepProps();
     this.flushDone();
     this.startIdle();
+  }
+
+  /** the hero's HP crossed a threshold. During an effect the new stance waits for its end. */
+  setCondition(cond: HeroCondition): void {
+    if (cond === this.condition) return;
+    this.condition = cond;
+    if (!this.active && this.idleOn) this.startIdle();
   }
 
   /** the shield ring takes the hero wrapper's offset, so it follows the hero */
