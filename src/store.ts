@@ -199,6 +199,8 @@ interface State {
 
   startBattle: (key: string, drawn: number[]) => void;
   takeHit: (damage: BattleRules['damage'], critical?: boolean) => { damage: number; hp: number; defeated: boolean; deflected: boolean; critical: boolean };
+  /** the enemy's finishing blow at the end of a lost battle: takes all the HP left. The battle stays open until endBattle wakes the hero. */
+  knockOut: () => number;
   drinkPotion: () => { result: 'ok' | 'none' | 'full' | 'no-battle'; healed: number; hp: number };
   restInTent: () => 'ok' | 'none' | 'in-battle' | 'full';
   drinkEther: () => { result: 'ok' | 'none' | 'full'; restored: number; mp: number };
@@ -664,6 +666,15 @@ export const useStore = create<State>()(
           ...(hp <= 0 && area ? { battleStats: bumpStat(s.battleStats, area, { kos: 1 }) } : {}),
         });
         return { damage, hp, defeated: hp <= 0, deflected: false, critical };
+      },
+
+      knockOut: () => {
+        const s = get();
+        const lost = hpNow(s).value;
+        const area = s.battle?.key.split('/')[0];
+        // persisted before the blow is seen, like any hit, so a refresh can't undo it
+        set({ hp: 0, hpAt: s.hpAt === null ? null : Date.now(), ...(area ? { battleStats: bumpStat(s.battleStats, area, { kos: 1 }) } : {}) });
+        return lost;
       },
 
       drinkPotion: () => {

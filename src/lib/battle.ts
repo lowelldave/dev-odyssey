@@ -73,6 +73,9 @@ export const hitDamage = (rules: BattleRules, n: number) => (n > 0 ? Math.round(
 
 export const rollInn = (rng: () => number = Math.random) => rng() < INN_CHANCE;
 
+/** A battle that ends unwon with the hero at this HP or less ends in the enemy's finishing blow; above it the enemy leaves. */
+export const ENEMY_FINISH_HP = 25;
+
 /** Correct unaided answers in a row that make an answer critical. */
 export const COMBO_LENGTH = 3;
 

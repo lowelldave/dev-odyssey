@@ -6,6 +6,7 @@ import {
   type BattleQuestion,
   type GoldAward,
   COMBO_LENGTH,
+  ENEMY_FINISH_HP,
   ETHER_MP,
   HINT_COST,
   POTION_HP,
@@ -130,6 +131,7 @@ export default function BattleQuiz({
 
   const startBattle = useStore((s) => s.startBattle);
   const takeHit = useStore((s) => s.takeHit);
+  const knockOut = useStore((s) => s.knockOut);
   const endBattle = useStore((s) => s.endBattle);
   const buyHint = useStore((s) => s.buyHint);
   const drinkPotion = useStore((s) => s.drinkPotion);
@@ -169,6 +171,11 @@ export default function BattleQuiz({
   const [lastHit, setLastHit] = useState({ crit: false, weakCrit: false, broken: false, shown: 0 });
   const [hitsKey, setHitsKey] = useState(0);
   const [announce, setAnnounce] = useState('');
+  // a battle that ran out of questions unwon: the enemy strikes the finishing blow, or leaves
+  const [loss, setLoss] = useState<'blow' | 'left'>('left');
+  // the lose screen is open
+  const [defeatOpen, setDefeatOpen] = useState(false);
+  const lossTimer = useRef<number | null>(null);
   const [finishScore, setFinishScore] = useState(0);
   // a practice win (quest already cleared) has no victory screen, so its Inn offer is shown on the win panel
   const [practiceWin, setPracticeWin] = useState(false);
@@ -311,6 +318,8 @@ export default function BattleQuiz({
   useEffect(
     () => () => {
       const st = useStore.getState();
+      if (lossTimer.current !== null) window.clearTimeout(lossTimer.current);
+      lossTimer.current = null;
       if (pendingComplete.current !== null) {
         window.clearTimeout(pendingComplete.current);
         pendingComplete.current = null;
@@ -355,6 +364,7 @@ export default function BattleQuiz({
     resolving.current = false;
     enemyTurns.current = 0;
     setTrainedPassed(false);
+    setDefeatOpen(false);
     setIntroing(true);
     setIntroKey((k) => k + 1);
     setDeployed(false);
@@ -449,9 +459,9 @@ export default function BattleQuiz({
     fleeWasOpen.current = fleeAsk;
   }, [fleeAsk]);
 
-  // after an answer, focus moves to the Next / Wake up button (once per phase change, not on every tick)
+  // after an answer, focus moves to the Next button (once per phase change, not on every tick)
   useEffect(() => {
-    if (phase === 'resolved' || phase === 'failed') focusRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
+    if (phase === 'resolved') focusRef.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }, [phase]);
 
   const q = drawn[idx];
@@ -696,15 +706,13 @@ export default function BattleQuiz({
       setAnnounce(`Training complete. ${correct} of ${drawn.length} correct.`);
       return;
     }
-    endBattle();
     recordQuiz({ key, score, passed });
     setFinishScore(score);
     if (!passed) {
-      sfx('error');
-      setPhase('failed');
-      setAnnounce(`The ${foe.name} still stands. ${correct} of ${drawn.length} correct.`);
+      loseFight();
       return;
     }
+    endBattle();
     // monsterHpLeft never reaches 0 before a win, so the finishing blow plays on every win, flawless ones too
     const monsterFrom = shown('monster');
     setPhase('won');
@@ -727,6 +735,40 @@ export default function BattleQuiz({
     // under reduced motion nothing waits: the still version of the blow shows while the victory panel opens
     if (reduced) finishWin();
     else void blow.then(finishWin);
+  };
+
+  /**
+   * The questions ran out and the enemy still stands: it strikes a finishing blow on a hero at ENEMY_FINISH_HP or less, and
+   * vanishes or flees from a healthier one. Both lead to the lose screen: when the effect ends, is skipped, or a safety timeout fires.
+   */
+  const loseFight = () => {
+    const blow = useStore.getState().hp <= ENEMY_FINISH_HP;
+    const from = shown('hero');
+    setLoss(blow ? 'blow' : 'left');
+    setPhase('failed');
+    const open = () => {
+      if (lossTimer.current === null) return;
+      window.clearTimeout(lossTimer.current);
+      lossTimer.current = null;
+      sfx('defeat');
+      setDefeatOpen(true);
+    };
+    lossTimer.current = window.setTimeout(open, 6000);
+    let ending: Promise<void>;
+    if (blow) {
+      // the hero stays down until the lose screen closes (endBattle wakes him)
+      const amount = knockOut();
+      cue('hurt');
+      setAnnounce(`${correct} of ${drawn.length} correct, ${need} needed. The ${foe.name} strikes a finishing blow. You were knocked out.`);
+      ending = runFx('enemyFinish', { amount, attack: attackFor(foe.family, foe.boss, enemyTurns.current++) }, { hero: { from, text: 0 } });
+    } else {
+      endBattle();
+      setAnnounce(`${correct} of ${drawn.length} correct, ${need} needed. The ${foe.name} got away.`);
+      ending = runFx('enemyLeave', {}, {});
+    }
+    // without the effects engine the outcome shows at once: leave it on screen for a moment
+    if (reduced) open();
+    else void Promise.all([ending, new Promise((r) => window.setTimeout(r, 900))]).then(open);
   };
 
   const lastDone = phase === 'resolved' && idx + 1 >= drawn.length; // "Finish battle" does the same there
@@ -757,12 +799,8 @@ export default function BattleQuiz({
   };
 
   // open the defeat modal once the knockout has played on the stage (straight away under reduced motion)
-  const [defeatOpen, setDefeatOpen] = useState(false);
   useEffect(() => {
-    if (phase !== 'defeated') {
-      setDefeatOpen(false);
-      return;
-    }
+    if (phase !== 'defeated') return;
     // a timer of its own, so a broken effect can't hold the modal back; an enemy critical gets a little longer
     const id = window.setTimeout(
       () => {
@@ -774,9 +812,9 @@ export default function BattleQuiz({
     return () => window.clearTimeout(id);
   }, [phase, reduced, lastMissCrit]);
 
-  // a tap or key press during the finishing blow opens the victory screen at once (not on a key repeat, not in the first 350 ms)
+  // a tap or key press during the last scene (a finishing blow, the enemy leaving) opens the next screen at once (not on a key repeat, not in the first 350 ms)
   useEffect(() => {
-    if (phase !== 'won' && !(phase === 'trained' && trainedPassed)) return;
+    if (phase !== 'won' && !(phase === 'trained' && trainedPassed) && !(phase === 'failed' && !defeatOpen)) return;
     const since = Date.now();
     const skip = (e: Event) => {
       if (Date.now() - since < 350 || (e instanceof KeyboardEvent && e.repeat)) return;
@@ -788,7 +826,7 @@ export default function BattleQuiz({
       document.removeEventListener('pointerdown', skip);
       document.removeEventListener('keydown', skip);
     };
-  }, [phase, trainedPassed]);
+  }, [phase, trainedPassed, defeatOpen]);
   // a long fight that has started warns before a refresh or a closed tab (the battle would be abandoned)
   const inProgress = rules.long && !training && results.length > 0 && (phase === 'asking' || phase === 'resolved');
   useEffect(() => {
@@ -982,23 +1020,15 @@ export default function BattleQuiz({
           <strong>You were knocked out…</strong>
         </p>
       )}
-      {phase === 'defeated' && defeatOpen && (
-        <DefeatModal monsterName={foe.name} boss={foe.boss} maxDamage={rules.damage.max} correct={correct} answered={idx + 1} total={drawn.length} innIslandId={innOffer?.islandId} onWake={closeDefeat} />
+      {(phase === 'defeated' || phase === 'failed') && defeatOpen && (
+        <DefeatModal ending={phase === 'defeated' ? 'ko' : loss} hp={party.hp.value} need={need} monsterName={foe.name} boss={foe.boss} maxDamage={rules.damage.max} correct={correct} answered={idx + 1} total={drawn.length} innIslandId={innOffer?.islandId} onWake={closeDefeat} />
       )}
 
-      {phase === 'failed' && (
-        <div ref={focusRef} className="result fail" role="status">
-          <strong>
-            The {foe.name} still stands. {correct}/{total} correct ({finishScore}%), you needed {need}
-            {foe.boss && '.'}
-          </strong>
-          <p>{foe.boss ? 'Review your weak spots, then return for a fresh draw.' : 'Review the lesson, then begin again with a fresh set of questions.'}</p>
-          <div className="btn-row">
-            <button className="btn btn-primary" onClick={backToLesson} data-sfx="back">
-              Return to the lesson
-            </button>
-          </div>
-        </div>
+      {/* the enemy's finishing blow or its exit plays on the stage first, then the same lose screen opens */}
+      {phase === 'failed' && !defeatOpen && (
+        <p className="result fail">
+          <strong>{loss === 'blow' ? `The ${foe.name} strikes a finishing blow…` : `The ${foe.name} is getting away…`}</strong>
+        </p>
       )}
 
       {phase === 'trained' && (

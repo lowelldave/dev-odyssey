@@ -36,10 +36,12 @@ export interface ControllerOpts {
 
 /**
  * The playback speed of the hero's attacks. Their timelines are written in effect time; this is how fast they run on
- * screen (a 2.5 s finishing blow lasts about 3.85 s). Every other effect runs at 1.
+ * screen (a 2.5 s finishing blow lasts about 3.85 s). Every other effect runs at 1, except the enemy's finishing blow.
  */
 const HERO_PACE = 0.65;
 const HERO_ATTACKS: ReadonlySet<EffectId> = new Set<EffectId>(['heroNormal', 'heroCrit', 'finish']);
+/** the enemy's finishing blow is slower than its other attacks, so it carries more weight */
+const ENEMY_FINISH_PACE = 0.8;
 
 export class BattleFx implements FxContext {
   refs: StageRefs;
@@ -391,11 +393,11 @@ export class BattleFx implements FxContext {
     this.cut();
     this.stopIdle();
     // the still version under reduced motion keeps its own length
-    this.pace = HERO_ATTACKS.has(id) && !this.reducedMotion ? HERO_PACE : 1;
+    this.pace = this.reducedMotion ? 1 : HERO_ATTACKS.has(id) ? HERO_PACE : id === 'enemyFinish' ? ENEMY_FINISH_PACE : 1;
     this.slow = 1;
     this.particles.setSpeed(this.speed);
     if ((id === 'shieldBlock' || id === 'shieldBlockCrit') && !this.state.shield) this.setShield(true);
-    if (id === 'enemyCrit' && !this.state.charging) this.setCharging(true);
+    if ((id === 'enemyCrit' || id === 'enemyFinish') && !this.state.charging) this.setCharging(true);
     if (id === 'charge' && this.state.charging) this.setCharging(false);
     if (id === 'heroNormal' && o.breaksCharge && !this.state.charging) this.setCharging(true);
     const opts = { ...o };

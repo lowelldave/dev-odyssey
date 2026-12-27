@@ -9,8 +9,8 @@
  */
 import { gsap } from 'gsap';
 import { HERO, HERO_CHEST, HERO_NUM, RING, auraSize, heroAt, heroDash, monCentre, monFront, monNum } from './geometry';
-import { buildEnemy, monDefeat, monHurt, monStance } from './enemy';
-import { C, CRIT_NUM, FINISH_WORDS, INK, WALL, critWord, dust, firewallTile, glow, hitStop, prime, ring, shake, slash, crescent, star, tileSpots } from './fxkit';
+import { buildEnemy, enemyFinish, enemyLeave, monDefeat, monHurt, monStance } from './enemy';
+import { C, CRIT_NUM, ENEMY_FINISH_WORDS, FINISH_WORDS, INK, WALL, critWord, dust, firewallTile, glow, hitStop, prime, ring, shake, slash, crescent, star, tileSpots } from './fxkit';
 import { setActorFace, chainAngle, freeArmInFront, pointInPose, reachWith } from './rigs';
 import { DOWN_START, HP, SWINGS, RISE_SETTLE, dashStep, setBlade, body, norm, faceAt, full, heroHome, heroHurt, legs, swing, travel, type Swing } from './moves';
 import type { Rot } from './rigs';
@@ -832,7 +832,16 @@ export function reduced(c: FxContext, id: EffectId, o: PlayOpts): TL {
       tl.call(() => c.shout(FINISH_WORDS), [], 0);
       break;
     }
+    case 'enemyLeave': {
+      tl.set(c.refs.monster, { opacity: 0 }, 0);
+      tl.call(() => {
+        c.state.monsterGone = true;
+      }, [], 0);
+      break;
+    }
+    case 'enemyFinish':
     case 'heroKo': {
+      const final = id === 'enemyFinish';
       const dmg = o.amount ?? c.bars.value('hero');
       heroTo(0);
       show(icon(c, 'burst', HERO_CHEST.x + 8, HERO_CHEST.y));
@@ -841,8 +850,9 @@ export function reduced(c: FxContext, id: EffectId, o: PlayOpts): TL {
       faceAt(c, tl, 0, 'ko');
       tl.call(() => {
         c.state.heroKo = true;
-        if (o.big) spendCharge(c);
-        if (o.big) c.shout(critWord('hero'));
+        if (o.big || final) spendCharge(c);
+        if (final) c.shout(ENEMY_FINISH_WORDS);
+        else if (o.big) c.shout(critWord('hero'));
         c.pop(`-${dmg}`, o.big ? CRIT_NUM.hero : HERO_NUM, { kind: 'hurt', big: !!o.big, still: true });
       }, [], 0);
       break;
@@ -881,6 +891,10 @@ export function build(c: FxContext, id: EffectId, o: PlayOpts, reducedMotion: bo
       return finish(c, o);
     case 'heroKo':
       return buildEnemy(c, { big: !!o.big, blocked: false, ko: true, amount: o.amount, attack: o.attack });
+    case 'enemyFinish':
+      return enemyFinish(c, { amount: o.amount, attack: o.attack });
+    case 'enemyLeave':
+      return enemyLeave(c);
     case 'victory':
       return victory(c);
     case 'monHit':

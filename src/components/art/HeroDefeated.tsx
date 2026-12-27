@@ -31,8 +31,18 @@ export function HeroDefeated({ x = 0, y = 0 }: { x?: number; y?: number }) {
   );
 }
 
-/** Standalone wrapper for the defeat modal. */
-export function HeroDefeatedArt({ size = 120 }: { size?: number }) {
+/** Standalone wrapper for the defeat modal. `standing`: beaten, but still on his feet (the enemy got away). */
+export function HeroDefeatedArt({ size = 120, standing = false }: { size?: number; standing?: boolean }) {
+  if (standing) {
+    return (
+      <svg width={size} height={size * (36 / 56)} viewBox="-28 -34 56 36" role="img" aria-label="The hero, worn out" style={{ overflow: 'visible' }}>
+        <ellipse cx="0" cy="0.5" rx="15" ry="2.2" fill="rgba(0,0,0,0.26)" />
+        <g transform="scale(0.3)">
+          <BattleHero pose="hit" shadow={false} />
+        </g>
+      </svg>
+    );
+  }
   return (
     <svg
       width={size}

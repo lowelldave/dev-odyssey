@@ -274,3 +274,9 @@ export const FINISH_WORDS: ShoutOpts = {
   lines: [{ text: 'FINISHING', x: 203, y: 72, size: 30 }, { text: 'BLOW', x: 203, y: 114, size: 46 }],
   film: true,
 };
+/** the enemy's own finishing blow: over the fallen hero, clear of the monster */
+export const ENEMY_FINISH_WORDS: ShoutOpts = {
+  lines: [{ text: 'FINISHING', x: 104, y: 55, size: 26 }, { text: 'BLOW', x: 104, y: 92, size: 40 }],
+  tone: 'red',
+  film: true,
+};

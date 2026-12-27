@@ -83,6 +83,7 @@ export function restoreActor(a: Actor): void {
     gsap.killTweensOf(el);
     seedPart(el, a.rest[name]);
     (el as unknown as SVGElement).style.removeProperty('display');
+    (el as unknown as SVGElement).style.removeProperty('opacity');
   }
   setActorFace(a, 'normal');
 }

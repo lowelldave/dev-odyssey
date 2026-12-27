@@ -84,11 +84,13 @@ export function staticOutcome(stage: HTMLElement | null, numbers: HTMLElement | 
       battleSfx('finish');
       num(String(o.amount ?? 10), MON_NUM, 'crit');
       break;
+    case 'enemyFinish':
     case 'heroKo': {
+      const big = o.big || id === 'enemyFinish';
       const dmg = o.amount ?? bars.value('hero');
       land('hero', 0);
-      battleSfx(o.big ? 'enemyCrit' : 'hurt');
-      num(`-${dmg}`, HERO_NUM, 'hurt', o.big ? 'CRITICAL' : undefined);
+      battleSfx(big ? 'enemyCrit' : 'hurt');
+      num(`-${dmg}`, HERO_NUM, 'hurt', id === 'enemyFinish' ? 'FINISHING BLOW' : big ? 'CRITICAL' : undefined);
       break;
     }
     case 'shieldDeploy':

@@ -13,8 +13,8 @@
 import { gsap } from 'gsap';
 import { GROUND_Y, HERO, HERO_CHEST, HERO_NUM, IMPACT_CRIT, IMPACT_CRIT_2, IMPACT_NORMAL, IMPACT_NORMAL_2, MON, monAt, monCentre, monFront } from './geometry';
 import type { AttackIndex } from './attacks';
-import { C, CRIT_NUM, INK, critWord, dust, firewallTile, glow, hitStop, lerp, prime, ring, shake, slash, star, tileSpots, trail } from './fxkit';
-import { heroBrace, heroFall, heroHurt } from './moves';
+import { C, CRIT_NUM, ENEMY_FINISH_WORDS, INK, critWord, dust, firewallTile, glow, hitStop, lerp, prime, ring, shake, slash, star, tileSpots, trail } from './fxkit';
+import { HP, faceAt, full, heroBrace, heroFall, heroHome, heroHurt } from './moves';
 import { attackCount } from './attacks';
 import { bindActor, clonePart, pointInPose, poseTo, probe, restTo, setActorFace, type Actor, type Rot } from './rigs';
 import type { Family, FxContext, Pt, TL } from './types';
@@ -24,6 +24,8 @@ export interface EnemyOpts {
   blocked: boolean;
   /** the blow knocks the hero out */
   ko?: boolean;
+  /** the blow that ends a lost battle: its words come after the hit, so no CRITICAL and only a short number */
+  final?: boolean;
   amount?: number;
   /** the attack plays but costs nothing (training): no bar change, "No damage" instead of a number */
   noDamage?: boolean;
@@ -794,8 +796,8 @@ function hurtImpact(e: Env, o: EnemyOpts) {
     if (o.noDamage) c.pop('No damage', HERO_NUM, { kind: 'block' });
     else {
       c.bars.setBar('hero', to, true);
-      c.pop(`-${o.ko ? dmg : Math.min(dmg, from)}`, big ? CRIT_NUM.hero : HERO_NUM, { kind: 'hurt', big });
-      if (big) c.shout(critWord('hero'));
+      c.pop(`-${o.ko ? dmg : Math.min(dmg, from)}`, big ? CRIT_NUM.hero : HERO_NUM, { kind: 'hurt', big, ...(o.final ? { life: 0.12 } : {}) });
+      if (big && !o.final) c.shout(critWord('hero'));
     }
     c.burst({ x: e.hp.x, y: e.hp.y, count: big ? 14 : 6, kind: 'spark', color: [C.hurt, C.gold, '#fff'], speed: [90, 220], angle: [-200, -100], life: [0.18, 0.32], size: [3, 5], gravity: 160 });
   }, [], hit);
@@ -850,15 +852,21 @@ function blockImpact(e: Env) {
 
 /* ------------------------------------------------------------------ */
 
+/** the second (of effect time) at which this attack lands */
+function impactAt(fam: Family, big: boolean, attack: AttackIndex): number {
+  return (attack === 1 ? (big ? IMPACT_CRIT_2 : IMPACT_NORMAL_2)[fam] : undefined) ?? (big ? IMPACT_CRIT : IMPACT_NORMAL)[fam];
+}
+/** the second attack only exists for a boss of drake, golem or specter; anything else plays its one attack */
+const attackOf = (c: FxContext, attack?: AttackIndex): AttackIndex => (attack === 1 && attackCount(c.family, c.boss) === 2 ? 1 : 0);
+
 export function buildEnemy(c: FxContext, o: EnemyOpts): TL {
   const tl = gsap.timeline({ paused: true });
   prime(c);
   const big = o.big;
   const fam = c.family;
   const wind = big ? 0.22 : 0.14;
-  // the second attack only exists for a boss of drake, golem or specter; anything else plays its one attack
-  const attack: AttackIndex = o.attack === 1 && attackCount(fam, c.boss) === 2 ? 1 : 0;
-  const hit = (attack === 1 ? (big ? IMPACT_CRIT_2 : IMPACT_NORMAL_2)[fam] : undefined) ?? (big ? IMPACT_CRIT : IMPACT_NORMAL)[fam];
+  const attack = attackOf(c, o.attack);
+  const hit = impactAt(fam, big, attack);
   const stop = o.blocked ? (big ? 0.1 : 0.07) : big ? 0.1 : 0.05;
   const end = o.blocked ? (big ? 1.0 : 0.7) : big ? 1.0 : 0.6;
   const blockShift = o.blocked ? 12 : 0;
@@ -890,5 +898,146 @@ export function buildEnemy(c: FxContext, o: EnemyOpts): TL {
   if (o.ko) tl.to({}, { duration: 0.001 }, 0.95);
   // exact length: a hair past the last tween so the end state always renders
   tl.to({}, { duration: 0.001 }, Math.max(end, tl.duration()) - 0.001);
+  return tl;
+}
+
+/* ------------------------------------------------------------------ */
+/* the two ends of a lost battle                                       */
+/* ------------------------------------------------------------------ */
+
+/** seconds the monster gathers its strength before the finishing blow's strike starts */
+const GATHER = 0.75;
+
+/**
+ * The enemy's finishing blow: the stage darkens, the monster draws itself up in a burning aura while the worn-out hero
+ * raises his guard, then its own critical attack (every family has one) knocks him out and the words slam in over him.
+ */
+export function enemyFinish(c: FxContext, o: { amount?: number; attack?: AttackIndex }): TL {
+  const tl = gsap.timeline({ paused: true });
+  prime(c);
+  const mon = c.refs.monster;
+  const cen = monCentre(c.family, c.boss);
+  const at = `${cen.x} ${cen.y}`;
+  // the wind-up: a rising hum, the aura swells, embers are drawn up, the body trembles harder and harder
+  tl.call(() => c.sound('charge'), [], 0.02);
+  tl.to(c.refs.dim, { opacity: 0.6, duration: 0.3, ease: 'power1.out' }, 0);
+  tl.fromTo(c.refs.chargeAura, { opacity: 0, scale: 0.6, svgOrigin: at }, { opacity: 1, scale: 1.1, duration: GATHER - 0.1, ease: 'power2.out' }, 0);
+  glow(c, tl, 0.05, { x: cen.x, y: cen.y, rx: 60, ry: 72, tone: 'hurt', peak: 0.9, dur: GATHER + 0.2, from: 0.4, to: 1.1, layer: 'back' });
+  monStance(c, tl, 0.05, 0.3);
+  for (let i = 0; i < 14; i++) tl.to(mon, { x: (i % 2 ? 1 : -1) * (0.6 + i * 0.13), duration: 0.03, ease: 'none' }, 0.28 + i * 0.03);
+  tl.to(mon, { x: 0, duration: 0.02 }, GATHER - 0.04);
+  for (let i = 0; i < 5; i++) tl.call(() => c.burst({ x: cen.x, y: GROUND_Y + 4, count: 5, kind: 'dot', color: [C.hurt, C.ember, C.gold], speed: [50, 110], angle: [-100, -80], life: [0.35, 0.6], size: [1.6, 3], jitter: 34 }), [], 0.08 + i * 0.12);
+  tl.to(c.refs.cam, { scale: 1.05, duration: GATHER, ease: 'sine.inOut' }, 0);
+  faceAt(c, tl, 0.12, 'hurt');
+  full(tl, c, HP.guard, 0.12, 0.2, 'power2.out');
+
+  // the strike itself
+  const attack = attackOf(c, o.attack);
+  const hit = GATHER + impactAt(c.family, true, attack);
+  tl.add(buildEnemy(c, { big: true, blocked: false, ko: true, final: true, amount: o.amount, attack }).paused(false), GATHER);
+  const flash = c.svg('rect', { x: -600, y: -60, width: 1500, height: 280, fill: '#ffffff', opacity: 0 }, 'front');
+  tl.set(flash, { opacity: 0.45 }, hit);
+  tl.to(flash, { opacity: 0, duration: 0.14, ease: 'power1.out' }, hit + 0.02);
+  star(c, tl, hit, { x: HERO_CHEST.x + 6, y: HERO_CHEST.y, size: 30, color: C.goldPale, dur: 0.34 });
+  tl.call(() => c.sound('cut', { weight: 'huge' }), [], hit);
+  const go = hit + 0.1; // the end of the strike's own freeze
+  ring(c, tl, go, { x: HERO_CHEST.x, y: HERO_CHEST.y, r: 10, ry: 14, to: 86, color: C.hurt, dur: 0.32, width: 4 });
+  ring(c, tl, go + 0.05, { x: HERO_CHEST.x, y: HERO_CHEST.y, r: 9, ry: 12, to: 60, color: C.ember, dur: 0.28, width: 3 });
+  tl.call(() => c.burst({ x: HERO_CHEST.x, y: HERO_CHEST.y, count: 24, kind: 'spark', color: [C.hurt, C.gold, '#ffffff'], speed: [150, 360], angle: [120, 330], life: [0.3, 0.55], size: [4, 7], gravity: 140 }), [], go);
+  // after the strike's own shake
+  shake(c, tl, go + 0.23, 7, 0.2);
+  tl.to(c.refs.cam, { scale: 1, duration: 0.16, ease: 'power2.inOut' }, go);
+  // the words, once the hero is falling
+  const words = hit + 0.44;
+  const end = words + 0.95;
+  tl.call(() => c.shout({ ...ENEMY_FINISH_WORDS, life: end - words - 0.02 }), [], words);
+  shake(c, tl, words + 0.24, 6, 0.18);
+  tl.to(c.refs.dim, { opacity: 0, duration: 0.2, ease: 'power1.inOut' }, end - 0.2);
+  tl.to({}, { duration: 0.001 }, end - 0.001);
+  return tl;
+}
+
+/** how each family leaves a battle it has won on points: ghosts fade away, the rest turn and hop, walk or fly off */
+type Exit = { how: 'vanish' } | { how: 'hop' | 'walk' | 'fly'; steps: number; dur: number };
+const EXIT: Record<Family, Exit> = {
+  specter: { how: 'vanish' },
+  wraith: { how: 'vanish' },
+  slime: { how: 'hop', steps: 4, dur: 0.95 },
+  mimic: { how: 'hop', steps: 5, dur: 0.9 },
+  imp: { how: 'walk', steps: 8, dur: 0.8 },
+  hydra: { how: 'walk', steps: 6, dur: 1.15 },
+  golem: { how: 'walk', steps: 5, dur: 1.3 },
+  drake: { how: 'fly', steps: 5, dur: 1.15 },
+};
+
+/** The monster has had enough: one last threat, then it vanishes or flees off the right edge. The hero is left standing. */
+export function enemyLeave(c: FxContext): TL {
+  const tl = gsap.timeline({ paused: true });
+  prime(c);
+  const mon = c.refs.monster;
+  const a = c.mon;
+  const cen = monCentre(c.family, c.boss);
+  const exit = EXIT[c.family];
+  const gone = () => {
+    c.state.monsterGone = true;
+  };
+  full(tl, c, HP.guard, 0, 0.16, 'power2.out');
+  monGesture(c, tl, 0.05, 0.42);
+  let end: number;
+  if (exit.how === 'vanish') {
+    const t = 0.55;
+    end = t + 0.75;
+    poseTo(tl, a, { rot: abs(a, STANCE[c.family], 1.2) }, t - 0.05, 0.3, 'power2.out');
+    glow(c, tl, t, { x: cen.x, y: cen.y, rx: 44, ry: 58, tone: 'blue', peak: 0.7, dur: 0.6 });
+    tl.call(() => c.sound('swish', { dir: 'up', len: 0.5 }), [], t);
+    tl.to(mon, { y: -16, scaleX: 0.7, scaleY: 1.18, duration: 0.6, ease: 'power2.in' }, t);
+    tl.to(mon, { opacity: 0, duration: 0.55, ease: 'steps(7)' }, t + 0.05);
+    for (let i = 0; i < 3; i++) tl.call(() => c.burst({ x: cen.x, y: cen.y + 24 - i * 24, count: 10, kind: 'dot', color: [c.tint, '#ffffff', '#bcd8ff'], speed: [8, 36], angle: [-125, -55], life: [0.5, 0.9], size: [1.2, 2.6], gravity: -14, drag: 0.6, jitter: 18 }), [], t + 0.12 + i * 0.13);
+    tl.call(gone, [], t + 0.6);
+  } else {
+    // turn round in a little hop, then go until the whole body is past the stage's right edge, however wide the stage is
+    const TURN = 0.5;
+    const go = TURN + 0.18;
+    const b = a.rig.bounds;
+    const edge = 150 + c.refs.stage.clientWidth / 2 / c.px();
+    const X = edge - MON.x + Math.max(b.x1, -b.x0) + 8;
+    const step = exit.dur / exit.steps;
+    const heavy = c.family === 'golem' || c.boss;
+    end = go + exit.dur + 0.1;
+    tl.to(mon, { scaleX: -1, duration: 0.16, ease: 'power2.inOut' }, TURN);
+    tl.to(mon, { y: -8, duration: 0.08, ease: 'power2.out' }, TURN);
+    tl.to(mon, { y: 0, duration: 0.08, ease: 'power2.in' }, TURN + 0.08);
+    tl.call(() => dust(c, MON.x, GROUND_Y + 6, 6), [], go);
+    tl.call(() => c.sound('swish', { dir: 'up', len: exit.dur * 0.7 }), [], go);
+    tl.to(mon, { x: X, duration: exit.dur, ease: 'power1.in' }, go);
+    if (exit.how === 'fly') {
+      tl.to(mon, { y: -46, rotation: -8, duration: exit.dur, ease: 'power1.in' }, go);
+      // the ground shadow is part of the model: it must not fly along
+      const shadow = a.parts.get('shadow');
+      if (shadow) tl.to(shadow, { opacity: 0, duration: 0.25 }, go);
+    }
+    for (let i = 0; i < exit.steps; i++) {
+      const t = go + i * step;
+      const k = i % 2 ? 1 : -1;
+      if (exit.how === 'fly') {
+        poseTo(tl, a, { rot: abs(a, { wingF: 52, wingFTip: 34, wingN: 52, wingNTip: 34, neckA: -8, tail1: 8 }) }, t, step / 2, 'power2.out');
+        poseTo(tl, a, { rot: abs(a, { wingF: -24, wingFTip: -20, wingN: -24, wingNTip: -20, neckA: -4, tail1: -6 }) }, t + step / 2, step / 2, 'power2.in');
+        continue;
+      }
+      const up = exit.how === 'hop' ? 18 : heavy ? 3 : 5;
+      tl.to(mon, { y: -up, ...(exit.how === 'hop' ? { scaleY: 1.12 } : {}), duration: step / 2, ease: 'power2.out' }, t);
+      tl.to(mon, { y: 0, ...(exit.how === 'hop' ? { scaleY: 0.86 } : {}), duration: step / 2, ease: 'power2.in' }, t + step / 2);
+      // whatever legs and loose parts the family has swing with the steps
+      poseTo(tl, a, { rot: abs(a, { legFU: 26 * k, legNU: -26 * k, armFU: -20 * k, armNU: 20 * k, tail1: 8 * k, wingF: 18 * k, wingN: 18 * k, lid: i % 2 ? 18 : 4, dropA: 14 * k, dropB: -14 * k }) }, t, step, 'sine.inOut');
+      const x = MON.x + X * ((i + 1) / exit.steps) ** 2;
+      tl.call(() => dust(c, x, GROUND_Y + 6, heavy ? 7 : 4), [], t + step);
+    }
+    tl.set(mon, { opacity: 0 }, go + exit.dur);
+    tl.call(gone, [], go + exit.dur);
+  }
+  // the hero is too worn out to follow
+  faceAt(c, tl, end - 0.5, 'hurt');
+  heroHome(c, tl, end + 0.15, 0.25);
+  tl.to({}, { duration: 0.001 }, end + 0.449);
   return tl;
 }

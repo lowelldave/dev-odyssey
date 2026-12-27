@@ -68,6 +68,8 @@ export type EffectId =
   | 'ether'
   | 'finish'
   | 'heroKo'
+  | 'enemyFinish'
+  | 'enemyLeave'
   | 'victory'
   | 'monHit'
   | 'heroHit';

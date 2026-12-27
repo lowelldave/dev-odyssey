@@ -255,8 +255,8 @@ export function useBattleFx(opts: UseBattleFxOptions): BattleFxApi {
         if (!fx) {
           // no engine (yet, or at all): the outcome without the animation
           const st = staticState.current;
-          if (id === 'heroKo') st.heroKo = true;
-          if (id === 'finish') st.monsterGone = true;
+          if (id === 'heroKo' || id === 'enemyFinish') st.heroKo = true;
+          if (id === 'finish' || id === 'enemyLeave') st.monsterGone = true;
           if (id === 'shieldDeploy') st.shield = true;
           if (id === 'shieldBlock' || id === 'shieldBlockCrit') st.shield = false;
           const stage = stageEl;
